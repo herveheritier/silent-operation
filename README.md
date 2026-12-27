@@ -1,0 +1,70 @@
+# Chantier 7 — Opération évacuation
+
+Jeu en vue du dessus, dessiné comme un plan de chantier, fait en **WebGL pur** avec JavaScript vanilla.
+Aucune bibliothèque, aucun moteur, aucune image ni aucun son externe.
+
+## Lancer le jeu
+
+- Ouvrir directement `index.html` dans un navigateur récent (Chrome, Firefox, Edge, Safari), ou
+- Servir le dossier localement :
+
+```bash
+python3 -m http.server 8000
+# puis ouvrir http://localhost:8000
+```
+
+## But
+
+Huit ouvriers travaillent dans le bâtiment et n'ont pas entendu l'alerte.
+Utilisez les techniques pour les faire sortir, puis amenez-les au **point de rassemblement** (zone verte à droite).
+Un ouvrier qui sort du bâtiment rejoint automatiquement le point de rassemblement.
+Le chrono tourne ; le meilleur temps est enregistré dans le navigateur.
+
+## Commandes
+
+| Action | Touche |
+| --- | --- |
+| Se déplacer | `ZQSD` / `WASD` / flèches |
+| Viser | Souris |
+| Utiliser la technique sélectionnée | Clic gauche ou `Espace` |
+| Changer de technique | `1` à `4` ou molette |
+| Pause | `P` ou `Échap` |
+| Recommencer | `R` |
+| Couper le son | `M` |
+
+## Techniques
+
+| Touche | Technique | Effet |
+| --- | --- | --- |
+| `1` | **Mégaphone** | Appelle les ouvriers proches vers le point visé. Les murs bloquent le son. Recharge : 3,2 s. |
+| `2` | **Balise** | Attire les ouvriers dans un rayon de 5,7 m pendant 9 s. Deux balises maximum. Recharge : 4,5 s. |
+| `3` | **Café** | Attire les ouvriers proches. Ceux qui atteignent la machine à café filent directement au point de rassemblement. Recharge : 19 s. |
+| `4` | **Sifflet** | Fait fuir les ouvriers autour de vous. Recharge : 5 s. |
+
+## Astuces
+
+- La balise et le café attirent à travers les cloisons : les ouvriers trouvent seuls le chemin par les portes.
+- Le mégaphone et le sifflet sont bloqués par les murs : placez-vous près des portes ou à l'intérieur des pièces.
+- Une balise posée juste devant la sortie Est attire les ouvriers des pièces voisines, qui sortent et rejoignent aussitôt la zone sûre.
+- Le sifflet pousse les ouvriers dans la direction opposée à la vôtre : placez-vous dos à la sortie.
+- Le café continue d'attirer les ouvriers qui passent à portée pendant 12 s.
+
+## Structure
+
+```
+index.html        page, HUD, écrans d'accueil, de pause et de victoire
+style.css         interface et adaptation aux tailles d'écran
+js/world.js       plan, murs, portes, mobilier, ouvriers, techniques
+js/nav.js         grille de navigation, A*, lissage des chemins, collisions
+js/renderer.js    moteur WebGL : shader de fond quadrillé + shader de formes
+js/audio.js       sons synthétisés avec l'API Web Audio
+js/game.js        règles, rendu de la scène, entrées, boucle de jeu
+```
+
+Le rendu utilise un seul contexte WebGL 1.0 : un shader plein écran dessine le papier bleu quadrillé,
+et un shader de formes vectorielles dessine en un seul appel les rectangles arrondis, disques, anneaux,
+traits et halos (personnages, mobilier, effets, particules). Les étiquettes du plan sont des éléments
+HTML positionnés sur la caméra pour rester nettes.
+
+Un point d'entrée de débogage est disponible dans la console : `Chantier.debug` (état, aperçu de l'outil,
+téléportation du joueur pour les tests).

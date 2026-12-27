@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#061824">
+  <title>Chantier 7 — Opération évacuation</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="game" aria-label="Plan de chantier vu du dessus. Utilisez les techniques pour évacuer les ouvriers."></canvas>
+  <div id="labels" aria-hidden="true"></div>
+  <div id="cursorHint" aria-hidden="true"></div>
+
+  <div id="hud">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">7</div>
+        <div class="brand-text">
+          <div class="brand-title">CHANTIER 7</div>
+          <div class="brand-sub">OPÉRATION ÉVACUATION</div>
+        </div>
+      </div>
+
+      <div class="objective" aria-live="polite">
+        <div class="obj-head">
+          <span class="obj-label">OUVRIERS ÉVACUÉS</span>
+          <span class="obj-count" id="evacCount">0 / 8</span>
+        </div>
+        <div class="obj-pips" id="pips"></div>
+      </div>
+
+      <div class="top-right">
+        <div class="timer">
+          <span>CHRONO</span>
+          <strong id="timer">00:00.0</strong>
+        </div>
+        <div class="icon-btns">
+          <button class="icon-btn" id="btnPause" data-action="pause" type="button" title="Pause (P)" aria-label="Mettre en pause">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>
+          </button>
+          <button class="icon-btn" id="btnMute" data-action="mute" type="button" title="Couper le son (M)" aria-label="Couper le son">
+            <svg class="icon-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 9c1.2 1.7 1.2 4.3 0 6M19 6c3 3.4 3 8.6 0 12"/></svg>
+            <svg class="icon-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>
+          </button>
+          <button class="icon-btn" id="btnRestart" data-action="restart" type="button" title="Recommencer (R)" aria-label="Recommencer">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v5h5"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <div id="toasts" aria-live="polite"></div>
+
+    <footer class="dock" id="dock">
+      <div class="dock-tools" id="toolCards" role="toolbar" aria-label="Techniques"></div>
+      <div class="dock-help" aria-hidden="true">
+        <span><kbd>ZQSD</kbd> / <kbd>WASD</kbd> se déplacer</span>
+        <span><kbd>Clic</kbd> ou <kbd>Espace</kbd> utiliser</span>
+        <span><kbd>1</kbd>–<kbd>4</kbd> ou <kbd>Molette</kbd> changer</span>
+        <span><kbd>P</kbd> pause</span>
+      </div>
+    </footer>
+  </div>
+
+  <div class="overlay" id="intro">
+    <section class="intro-card" role="dialog" aria-modal="true" aria-labelledby="introTitle">
+      <div class="intro-top">
+        <span class="eyebrow">PLAN DE MASSE · NIVEAU 0 · ÉCHELLE 1:100</span>
+        <span class="doc-tag">DOC. 07-C</span>
+      </div>
+
+      <h1 id="introTitle">CHANTIER <em>7</em></h1>
+      <p class="intro-sub">OPÉRATION ÉVACUATION</p>
+      <p class="intro-lead">Huit ouvriers travaillent encore dans le bâtiment. Ils n'ont pas entendu l'alerte. Faites-les sortir avec vos techniques, puis conduisez-les au <strong>point de rassemblement</strong>.</p>
+
+      <div class="intro-tech">
+        <div class="tech">
+          <span class="tech-ico">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4h3l7 4V6l-7 4H3z"/><path d="M9 14l1.5 4"/><path d="M17 9c1.2 1.8 1.2 4.2 0 6M20 6c3 3.5 3 8.5 0 12"/></svg>
+          </span>
+          <div><strong>Mégaphone <kbd>1</kbd></strong><p>Appelez les ouvriers proches vers un point. Les murs bloquent le son.</p></div>
+        </div>
+        <div class="tech">
+          <span class="tech-ico">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg>
+          </span>
+          <div><strong>Balise <kbd>2</kbd></strong><p>Posez une lumière qui attire les ouvriers autour d'elle pendant 9 secondes.</p></div>
+        </div>
+        <div class="tech">
+          <span class="tech-ico">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h12v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V9z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M8 3v3M12 2v4"/></svg>
+          </span>
+          <div><strong>Café <kbd>3</kbd></strong><p>Les ouvriers qui atteignent la machine à café filent directement à la sortie.</p></div>
+        </div>
+        <div class="tech">
+          <span class="tech-ico">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 10H10L9 4z"/><circle cx="12" cy="18.5" r="1.5"/><path d="M4 7l2 2M20 7l-2 2M2 13h3M22 13h-3"/></svg>
+          </span>
+          <div><strong>Sifflet <kbd>4</kbd></strong><p>Faites fuir les ouvriers autour de vous. Poussez-les vers une sortie.</p></div>
+        </div>
+      </div>
+
+      <p class="intro-tip"><span>ASTUCE</span> La balise et le café attirent à travers les cloisons. Le sifflet fait fuir : placez-vous dos à la sortie.</p>
+
+      <div class="intro-controls">
+        <span><kbd>ZQSD</kbd> / <kbd>WASD</kbd> se déplacer</span>
+        <span><kbd>Souris</kbd> viser</span>
+        <span><kbd>Clic</kbd> / <kbd>Espace</kbd> utiliser</span>
+        <span><kbd>1</kbd>–<kbd>4</kbd> / <kbd>Molette</kbd> changer</span>
+        <span><kbd>P</kbd> pause</span>
+      </div>
+
+      <div class="intro-actions">
+        <button class="btn btn-primary" id="btnStart" data-action="start" type="button">
+          <span>LANCER L'ÉVACUATION</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </button>
+        <div class="intro-best">
+          <span>MEILLEUR TEMPS</span>
+          <strong id="introBest">—</strong>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="overlay hidden" id="pause">
+    <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+      <span class="eyebrow">ALERTE SUSPENDUE</span>
+      <h2 id="pauseTitle">PAUSE</h2>
+      <p class="modal-lead">Le chrono est arrêté. Les ouvriers vous attendent.</p>
+      <div class="intro-controls compact">
+        <span><kbd>ZQSD</kbd> / <kbd>WASD</kbd> se déplacer</span>
+        <span><kbd>Clic</kbd> / <kbd>Espace</kbd> utiliser</span>
+        <span><kbd>1</kbd>–<kbd>4</kbd> / <kbd>Molette</kbd> changer</span>
+      </div>
+      <p class="pause-tip">Les murs bloquent le mégaphone et le sifflet. La balise et le café attirent à travers les cloisons, mais les ouvriers doivent trouver le chemin.</p>
+      <div class="modal-actions">
+        <button class="btn btn-primary" data-action="resume" type="button"><span>REPRENDRE</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7V5z"/></svg></button>
+        <button class="btn btn-ghost" data-action="restart" type="button">RECOMMENCER</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="overlay hidden" id="win">
+    <section class="modal-card win-card" role="dialog" aria-modal="true" aria-labelledby="winTitle">
+      <span class="eyebrow">CHANTIER SÉCURISÉ · RAPPORT FINAL</span>
+      <h2 id="winTitle">ÉVACUATION RÉUSSIE</h2>
+      <div class="rank">
+        <span class="rank-medal" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.4 5.9.8-4.3 4.2 1 5.9L12 16.5 6.8 19.3l1-5.9L3.5 9.2l5.9-.8L12 3z"/></svg>
+        </span>
+        <div>
+          <small>MENTION</small>
+          <strong id="winRankLabel">CHEF DE CHANTIER</strong>
+        </div>
+      </div>
+      <div class="stats">
+        <div><span>TEMPS FINAL</span><strong id="winTime">00:00.0</strong></div>
+        <div><span>MEILLEUR TEMPS</span><strong id="winBest">—</strong></div>
+        <div><span>OUVRIERS ÉVACUÉS</span><strong>8 / 8</strong></div>
+        <div><span>TECHNIQUES UTILISÉES</span><strong id="winUses">0</strong></div>
+      </div>
+      <p class="win-note" id="winNote"></p>
+      <div class="modal-actions">
+        <button class="btn btn-primary" data-action="restart" type="button"><span>REJOUER</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v5h5"/></svg></button>
+        <button class="btn btn-ghost" data-action="home" type="button">ACCUEIL</button>
+      </div>
+    </section>
+  </div>
+
+  <noscript>
+    <div class="noscript">Ce jeu a besoin de JavaScript et de WebGL pour fonctionner.</div>
+  </noscript>
+
+  <script src="js/world.js"></script>
+  <script src="js/nav.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
