@@ -26,6 +26,15 @@
   function storeSet(key, value) {
     try { window.localStorage.setItem(key, String(value)); } catch (e) { /* stockage indisponible */ }
   }
+  /* Meilleur temps : un record par niveau (plan classique ou plan généré). */
+  function bestKey() {
+    var lv = G.level;
+    return (!lv || lv.key === 'classique') ? 'chantier7.best.v1' : 'chantier7.best.v1.' + lv.key;
+  }
+  function loadBest() {
+    var v = parseFloat(storeGet(bestKey(), ''));
+    return isFinite(v) && v > 0 ? v : null;
+  }
 
   var canvas, renderer, nav, dom = {};
   var G = {
@@ -39,6 +48,7 @@
     mouse: { x: 0, y: 0, inside: false, overUI: false },
     cam: { z: 30, ox: 0, oy: 0, dpr: 1 },
     evac: 0, best: null, newRecord: false, nextId: 1, coffeeSweep: 0,
+    level: null,
     labelEls: [], labelById: {}
   };
 
@@ -277,8 +287,9 @@
       r.boxR(wm.x1, wm.y1, wm.x2, wm.y2, { color: '#d8eaee', alpha: 0.96, radius: 0.055 });
     }
     // liseré lumineux sur les grands murs
-    r.line(4.78, 2.64, 25.22, 2.64, 0.035, { color: '#ffffff', alpha: 0.4 });
-    r.line(4.64, 2.78, 4.64, 16.22, 0.035, { color: '#ffffff', alpha: 0.25 });
+    var B = C.BUILDING;
+    r.line(B.x1, B.y1 - 0.14, B.x2, B.y1 - 0.14, 0.035, { color: '#ffffff', alpha: 0.4 });
+    r.line(B.x1 - 0.14, B.y1, B.x1 - 0.14, B.y2, 0.035, { color: '#ffffff', alpha: 0.25 });
 
     // 4. Portes intérieures : passage, vantail ouvert, arc de débattement
     for (i = 0; i < C.DOORS.length; i++) {
@@ -295,31 +306,37 @@
       }
     }
 
-    // 5. Sorties : seuils et portes battantes ouvertes
-    // Est
-    r.boxR(25.15, 9.15, 25.6, 10.9, { color: '#ffd166', alpha: 0.28, radius: 0.03 });
-    r.line(25.5, 9.15, 26.9, 9.15, 0.07, { color: '#ffd166', alpha: 0.5 });
-    r.arc(25.5, 9.15, 1.4, 0, PI / 2, 0.038, { color: '#ffd166', alpha: 0.3 });
-    r.line(25.5, 10.9, 26.9, 10.9, 0.07, { color: '#ffd166', alpha: 0.5 });
-    r.arc(25.5, 10.9, 1.4, -PI / 2, 0, 0.038, { color: '#ffd166', alpha: 0.3 });
-    r.circle(25.5, 9.15, 0.075, { color: '#ffd166', alpha: 0.85 });
-    r.circle(25.5, 10.9, 0.075, { color: '#ffd166', alpha: 0.85 });
-    [26.05, 26.42].forEach(function (ax) {
-      r.line(ax - 0.15, 10.02 - 0.23, ax + 0.09, 10.02, 0.075, { color: '#ffcf70', alpha: 0.86 });
-      r.line(ax + 0.09, 10.02, ax - 0.15, 10.02 + 0.23, 0.075, { color: '#ffcf70', alpha: 0.86 });
-    });
-    // Sud
-    r.boxR(10.3, 16.15, 12.0, 16.6, { color: '#ffd166', alpha: 0.28, radius: 0.03 });
-    r.line(10.3, 16.5, 10.3, 18.2, 0.07, { color: '#ffd166', alpha: 0.5 });
-    r.arc(10.3, 16.5, 1.7, 0, PI / 2, 0.038, { color: '#ffd166', alpha: 0.3 });
-    r.line(12.0, 16.5, 12.0, 18.2, 0.07, { color: '#ffd166', alpha: 0.5 });
-    r.arc(12.0, 16.5, 1.7, PI / 2, PI, 0.038, { color: '#ffd166', alpha: 0.3 });
-    r.circle(10.3, 16.5, 0.075, { color: '#ffd166', alpha: 0.85 });
-    r.circle(12.0, 16.5, 0.075, { color: '#ffd166', alpha: 0.85 });
-    [16.96, 17.3].forEach(function (ay) {
-      r.line(11.15 - 0.24, ay - 0.13, 11.15, ay + 0.1, 0.075, { color: '#ffcf70', alpha: 0.86 });
-      r.line(11.15, ay + 0.1, 11.15 + 0.24, ay - 0.13, 0.075, { color: '#ffcf70', alpha: 0.86 });
-    });
+    // 5. Sorties : seuils, battants ouverts et chevrons
+    for (i = 0; i < C.EXITS.length; i++) {
+      var ex = C.EXITS[i], ecx, ecy;
+      if (ex.side === 'east') {
+        ecy = (ex.y1 + ex.y2) / 2;
+        r.boxR(ex.x1 - 0.07, ex.y1, ex.x2 + 0.1, ex.y2, { color: '#ffd166', alpha: 0.28, radius: 0.03 });
+        r.line(ex.x2, ex.y1, ex.x2 + 1.4, ex.y1, 0.07, { color: '#ffd166', alpha: 0.5 });
+        r.arc(ex.x2, ex.y1, 1.4, 0, PI / 2, 0.038, { color: '#ffd166', alpha: 0.3 });
+        r.line(ex.x2, ex.y2, ex.x2 + 1.4, ex.y2, 0.07, { color: '#ffd166', alpha: 0.5 });
+        r.arc(ex.x2, ex.y2, 1.4, -PI / 2, 0, 0.038, { color: '#ffd166', alpha: 0.3 });
+        r.circle(ex.x2, ex.y1, 0.075, { color: '#ffd166', alpha: 0.85 });
+        r.circle(ex.x2, ex.y2, 0.075, { color: '#ffd166', alpha: 0.85 });
+        [ex.x2 + 0.55, ex.x2 + 0.92].forEach(function (ax) {
+          r.line(ax - 0.15, ecy - 0.23, ax + 0.09, ecy, 0.075, { color: '#ffcf70', alpha: 0.86 });
+          r.line(ax + 0.09, ecy, ax - 0.15, ecy + 0.23, 0.075, { color: '#ffcf70', alpha: 0.86 });
+        });
+      } else {
+        ecx = (ex.x1 + ex.x2) / 2;
+        r.boxR(ex.x1, ex.y1 - 0.07, ex.x2, ex.y2 + 0.1, { color: '#ffd166', alpha: 0.28, radius: 0.03 });
+        r.line(ex.x1, ex.y2, ex.x1, ex.y2 + 1.7, 0.07, { color: '#ffd166', alpha: 0.5 });
+        r.arc(ex.x1, ex.y2, 1.7, 0, PI / 2, 0.038, { color: '#ffd166', alpha: 0.3 });
+        r.line(ex.x2, ex.y2, ex.x2, ex.y2 + 1.7, 0.07, { color: '#ffd166', alpha: 0.5 });
+        r.arc(ex.x2, ex.y2, 1.7, PI / 2, PI, 0.038, { color: '#ffd166', alpha: 0.3 });
+        r.circle(ex.x1, ex.y2, 0.075, { color: '#ffd166', alpha: 0.85 });
+        r.circle(ex.x2, ex.y2, 0.075, { color: '#ffd166', alpha: 0.85 });
+        [ex.y2 + 0.46, ex.y2 + 0.8].forEach(function (ay) {
+          r.line(ecx - 0.24, ay - 0.13, ecx, ay + 0.1, 0.075, { color: '#ffcf70', alpha: 0.86 });
+          r.line(ecx, ay + 0.1, ecx + 0.24, ay - 0.13, 0.075, { color: '#ffcf70', alpha: 0.86 });
+        });
+      }
+    }
 
     // 6. Mobilier et installations
     for (i = 0; i < C.PROPS.length; i++) drawProp(r, C.PROPS[i]);
@@ -338,14 +355,17 @@
 
     // 9. Cotation du bâtiment
     var dim = { color: '#9ec9dd', alpha: 0.36 };
-    r.line(4.5, 2.06, 25.5, 2.06, 0.026, dim);
-    r.line(4.5, 1.9, 4.5, 2.24, 0.045, { color: '#9ec9dd', alpha: 0.6 });
-    r.line(25.5, 1.9, 25.5, 2.24, 0.045, { color: '#9ec9dd', alpha: 0.6 });
-    [9.0, 14.5, 20.0].forEach(function (dx) { r.line(dx, 2.0, dx, 2.13, 0.035, { color: '#9ec9dd', alpha: 0.42 }); });
-    r.line(3.82, 2.5, 3.82, 16.5, 0.026, dim);
-    r.line(3.68, 2.5, 4.0, 2.5, 0.045, { color: '#9ec9dd', alpha: 0.6 });
-    r.line(3.68, 16.5, 4.0, 16.5, 0.045, { color: '#9ec9dd', alpha: 0.6 });
-    [8.6, 10.8].forEach(function (dy) { r.line(3.77, dy, 3.9, dy, 0.035, { color: '#9ec9dd', alpha: 0.42 }); });
+    var dx1 = B.x1 - 0.28, dx2 = B.x2 + 0.28, dy1 = B.y1 - 0.28, dy2 = B.y2 + 0.28;
+    var dyTop = B.y1 - 0.72, dxLeft = B.x1 - 0.96;
+    r.line(dx1, dyTop, dx2, dyTop, 0.026, dim);
+    r.line(dx1, dyTop - 0.16, dx1, dyTop + 0.18, 0.045, { color: '#9ec9dd', alpha: 0.6 });
+    r.line(dx2, dyTop - 0.16, dx2, dyTop + 0.18, 0.045, { color: '#9ec9dd', alpha: 0.6 });
+    [0.25, 0.5, 0.75].forEach(function (k) { var tx = dx1 + (dx2 - dx1) * k; r.line(tx, dyTop - 0.06, tx, dyTop + 0.07, 0.035, { color: '#9ec9dd', alpha: 0.42 }); });
+    r.line(dxLeft, dy1, dxLeft, dy2, 0.026, dim);
+    r.line(dxLeft - 0.14, dy1, dxLeft + 0.18, dy1, 0.045, { color: '#9ec9dd', alpha: 0.6 });
+    r.line(dxLeft - 0.14, dy2, dxLeft + 0.18, dy2, 0.045, { color: '#9ec9dd', alpha: 0.6 });
+    var cf = C.FLOORS[2];
+    [cf.y1 - 0.14, cf.y2 + 0.14].forEach(function (ty) { r.line(dxLeft - 0.05, ty, dxLeft + 0.08, ty, 0.035, { color: '#9ec9dd', alpha: 0.42 }); });
 
     // 10. Rose des vents
     r.ring(1.55, 1.55, 0.33, 0.035, { color: '#a9d3e5', alpha: 0.5 });
@@ -948,7 +968,8 @@
     G.mouse.overUI = false; G.mouse.inside = false;
     resize();
     C.Sound.select();
-    toast("L'alerte est lancée : faites sortir les 8 ouvriers.", 'info');
+    var count = C.WORKERS.length;
+    toast("L'alerte est lancée : faites sortir les " + count + ' ouvriers.', 'info');
   }
 
   function goHome() {
@@ -993,7 +1014,7 @@
     G.newRecord = !G.best || G.finalTime < G.best - 0.005;
     if (G.newRecord) {
       G.best = G.finalTime;
-      storeSet('chantier7.best.v1', G.best.toFixed(2));
+      storeSet(bestKey(), G.best.toFixed(2));
     }
     G.keys = Object.create(null);
     updateIntroBest();
@@ -1018,6 +1039,7 @@
     dom.winBest.textContent = G.best ? fmtTime(G.best) : '—';
     var totalUses = G.uses.megaphone + G.uses.beacon + G.uses.coffee + G.uses.whistle;
     dom.winUses.textContent = String(totalUses);
+    if (dom.winEvac) dom.winEvac.textContent = G.npcs.length + ' / ' + G.npcs.length;
     dom.winNote.textContent = (G.newRecord ? 'Nouveau record personnel ! ' : '') + note;
     dom.winNote.classList.toggle('record', G.newRecord);
     dom.win.classList.remove('hidden');
@@ -1504,6 +1526,8 @@
   var MOVE_KEYS = { KeyW: 1, KeyA: 1, KeyS: 1, KeyD: 1, ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1 };
 
   function onKeyDown(e) {
+    var tgt = e.target;
+    if (tgt && (tgt.tagName === 'INPUT' || tgt.tagName === 'SELECT' || tgt.tagName === 'TEXTAREA')) return;
     var c = e.code || e.key;
     if (c === 'Space' || c.indexOf('Arrow') === 0) e.preventDefault();
     if (e.repeat) return;
@@ -1592,7 +1616,132 @@
       else if (action === 'resume') togglePause();
       else if (action === 'mute') toggleMute();
       else if (action === 'home') goHome();
+      else if (action === 'generate') applyGeneratorForm();
+      else if (action === 'classic') useClassicLevel();
+      else if (action === 'copy') copyLevelLink();
     });
+
+    if (dom.genSeed) {
+      dom.genSeed.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); applyGeneratorForm(); }
+      });
+    }
+  }
+
+  /* ============================================================
+     GÉNÉRATEUR DE NIVEAU (interface)
+     ============================================================ */
+  function fillGenControls() {
+    if (!dom.genRooms || !dom.genWorkers) return;
+    var i, o;
+    for (i = C.LevelGen.LIMITS.rooms[0]; i <= C.LevelGen.LIMITS.rooms[1]; i++) {
+      o = document.createElement('option');
+      o.value = String(i); o.textContent = String(i);
+      dom.genRooms.appendChild(o);
+    }
+    for (i = C.LevelGen.LIMITS.workers[0]; i <= C.LevelGen.LIMITS.workers[1]; i++) {
+      o = document.createElement('option');
+      o.value = String(i); o.textContent = String(i);
+      dom.genWorkers.appendChild(o);
+    }
+  }
+
+  function updateLevelUI() {
+    if (!C.LevelGen) return;
+    var lv = G.level || C.LevelGen.CLASSIC;
+    var gen = lv.key !== 'classique';
+    var d = C.LevelGen.DEFAULTS;
+    if (dom.genCurrent) {
+      dom.genCurrent.textContent = gen
+        ? 'Plan généré · graine ' + lv.params.seed + ' · ' + lv.params.rooms + ' pièces · ' + lv.params.workers + ' ouvriers'
+        : 'Plan classique (le plan du jeu)';
+    }
+    if (dom.genSeed) dom.genSeed.value = gen ? lv.params.seed : '';
+    if (dom.genRooms) dom.genRooms.value = String(gen ? lv.params.rooms : d.rooms);
+    if (dom.genWorkers) dom.genWorkers.value = String(gen ? lv.params.workers : d.workers);
+    if (dom.genFurniture) dom.genFurniture.value = String(gen ? lv.params.furniture : d.furniture);
+    if (dom.introCount) dom.introCount.textContent = String(C.WORKERS.length);
+    if (dom.btnClassic) dom.btnClassic.classList.toggle('is-current', !gen);
+    if (dom.btnGenerate) dom.btnGenerate.classList.toggle('is-current', gen);
+  }
+
+  function syncLevelUrl(level) {
+    try {
+      var q = C.LevelGen.toQuery(level);
+      window.history.replaceState(null, '', window.location.pathname + q + window.location.hash);
+    } catch (e) { /* file:// ou historique bloqué : le plan reste quand même affiché */ }
+  }
+
+  function loadLevel(level) {
+    if (!C.LevelGen || !level) return;
+    C.LevelGen.apply(level);
+    G.level = level;
+    nav = new C.Nav(W, C.WALLS, C.PROPS, C.NAV_CLEARANCE);
+    G.best = loadBest();
+    buildLabels();
+    buildPips();
+    resetSimulation();
+    updateLevelUI();
+    updateIntroBest();
+    resize();
+  }
+
+  function applyGeneratorForm() {
+    if (!C.LevelGen || !dom.genSeed) return;
+    var seed = dom.genSeed.value.trim();
+    if (!seed) {
+      seed = C.LevelGen.randomSeed();
+      dom.genSeed.value = seed;
+    }
+    var level = C.LevelGen.generate({
+      seed: seed,
+      rooms: dom.genRooms ? dom.genRooms.value : undefined,
+      workers: dom.genWorkers ? dom.genWorkers.value : undefined,
+      furniture: dom.genFurniture ? dom.genFurniture.value : undefined
+    });
+    loadLevel(level);
+    syncLevelUrl(level);
+    if (dom.genHint) dom.genHint.textContent = 'Plan généré. Même graine et mêmes réglages donnent le même plan.';
+    C.Sound.click();
+  }
+
+  function useClassicLevel() {
+    if (!C.LevelGen) return;
+    loadLevel(C.LevelGen.CLASSIC);
+    syncLevelUrl(C.LevelGen.CLASSIC);
+    if (dom.genHint) dom.genHint.textContent = 'Plan classique restauré : le plan d’origine du jeu.';
+    C.Sound.click();
+  }
+
+  function legacyCopy(text) {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      ta.style.top = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return ok;
+    } catch (e) { return false; }
+  }
+
+  function copyLevelLink() {
+    var url = window.location.href;
+    function done(ok) {
+      if (dom.genHint) dom.genHint.textContent = ok
+        ? 'Lien copié : envoyez-le pour rejouer exactement ce plan.'
+        : 'Copie impossible : copiez la barre d’adresse du navigateur.';
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(function () { done(true); }, function () { done(legacyCopy(url)); });
+    } else {
+      done(legacyCopy(url));
+    }
+    C.Sound.click();
   }
 
   function showFatal(message) {
@@ -1613,7 +1762,10 @@
       topbar: document.querySelector('.topbar'), toasts: $('toasts'), dock: $('dock'), toolCards: $('toolCards'),
       evacCount: $('evacCount'), pipsWrap: $('pips'), timer: $('timer'), btnPause: $('btnPause'), btnMute: $('btnMute'),
       btnRestart: $('btnRestart'), intro: $('intro'), pause: $('pause'), win: $('win'), introBest: $('introBest'),
-      winRankLabel: $('winRankLabel'), winTime: $('winTime'), winBest: $('winBest'), winUses: $('winUses'), winNote: $('winNote')
+      winRankLabel: $('winRankLabel'), winTime: $('winTime'), winBest: $('winBest'), winUses: $('winUses'), winNote: $('winNote'),
+      winEvac: $('winEvac'), introCount: $('introCount'),
+      genSeed: $('genSeed'), genRooms: $('genRooms'), genWorkers: $('genWorkers'), genFurniture: $('genFurniture'),
+      genCurrent: $('genCurrent'), genHint: $('genHint'), btnGenerate: $('btnGenerate'), btnClassic: $('btnClassic')
     };
     try {
       renderer = new C.Renderer(canvas);
@@ -1621,8 +1773,11 @@
       showFatal(err && err.message ? err.message : err);
       return;
     }
+    var level = C.LevelGen.fromQuery(window.location.search);
+    C.LevelGen.apply(level);
+    G.level = level;
     nav = new C.Nav(W, C.WALLS, C.PROPS, C.NAV_CLEARANCE);
-    G.best = (function () { var v = parseFloat(storeGet('chantier7.best.v1', '')); return isFinite(v) && v > 0 ? v : null; })();
+    G.best = loadBest();
     C.Sound.setMuted(storeGet('chantier7.muted', '0') === '1');
     dom.btnMute.classList.toggle('muted', C.Sound.muted);
     dom.btnMute.title = C.Sound.muted ? 'Activer le son (M)' : 'Couper le son (M)';
@@ -1630,6 +1785,8 @@
     buildLabels();
     buildToolCards();
     buildPips();
+    fillGenControls();
+    updateLevelUI();
     resetSimulation();
     updateIntroBest();
     bindEvents();
@@ -1641,7 +1798,8 @@
     C.debug = {
       state: G, nav: function () { return nav; }, start: startGame, select: selectTool, use: useTool,
       preview: getPreview, resize: resize, startEvac: startEvacuating, caffeinate: caffeinate,
-      teleport: function (x, y) { G.player.x = x; G.player.y = y; }
+      teleport: function (x, y) { G.player.x = x; G.player.y = y; },
+      level: loadLevel, generate: function (opts) { return C.LevelGen.generate(opts); }, applyForm: applyGeneratorForm
     };
   }
 

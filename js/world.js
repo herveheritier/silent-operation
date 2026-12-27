@@ -83,8 +83,8 @@
   ];
 
   C.EXITS = [
-    { id: 'east', x: 25.36, y: 10.02, label: 'SORTIE EST' },
-    { id: 'south', x: 11.15, y: 16.36, label: 'SORTIE SUD' }
+    { id: 'east', side: 'east', x: 25.36, y: 10.02, x1: 25.22, x2: 25.5, y1: 9.15, y2: 10.9, label: 'SORTIE EST' },
+    { id: 'south', side: 'south', x: 11.15, y: 16.36, x1: 10.3, x2: 12.0, y1: 16.22, y2: 16.5, label: 'SORTIE SUD' }
   ];
 
   /* ---------- Mobilier et installations ---------- */

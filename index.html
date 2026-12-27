@@ -72,7 +72,38 @@
 
       <h1 id="introTitle">CHANTIER <em>7</em></h1>
       <p class="intro-sub">OPÉRATION ÉVACUATION</p>
-      <p class="intro-lead">Huit ouvriers travaillent encore dans le bâtiment. Ils n'ont pas entendu l'alerte. Faites-les sortir avec vos techniques, puis conduisez-les au <strong>point de rassemblement</strong>.</p>
+      <p class="intro-lead"><span id="introCount">8</span> ouvriers travaillent encore dans le bâtiment. Ils n'ont pas entendu l'alerte. Faites-les sortir avec vos techniques, puis conduisez-les au <strong>point de rassemblement</strong>.</p>
+
+      <section class="gen-panel" aria-label="Générateur de niveau">
+        <div class="gen-head">
+          <span class="eyebrow">GÉNÉRATEUR DE NIVEAU</span>
+          <span class="gen-current" id="genCurrent">Plan classique</span>
+        </div>
+        <div class="gen-fields">
+          <label class="gen-field gen-field-seed">
+            <span>GRAINE</span>
+            <input id="genSeed" type="text" maxlength="24" placeholder="ex. CHANTIER-7" autocomplete="off" spellcheck="false">
+          </label>
+          <label class="gen-field">
+            <span>PIÈCES</span>
+            <select id="genRooms" aria-label="Nombre de pièces"></select>
+          </label>
+          <label class="gen-field">
+            <span>OUVRIERS</span>
+            <select id="genWorkers" aria-label="Nombre d'ouvriers"></select>
+          </label>
+          <label class="gen-field">
+            <span>MOBILIER %</span>
+            <input id="genFurniture" type="number" min="0" max="100" step="5" value="70" inputmode="numeric" aria-label="Densité de mobilier, de 0 à 100">
+          </label>
+        </div>
+        <div class="gen-actions">
+          <button class="btn btn-primary btn-small" id="btnGenerate" data-action="generate" type="button">GÉNÉRER LE PLAN</button>
+          <button class="btn btn-ghost btn-small" id="btnClassic" data-action="classic" type="button">PLAN CLASSIQUE</button>
+          <button class="btn btn-ghost btn-small" id="btnCopyLink" data-action="copy" type="button">COPIER LE LIEN</button>
+          <span class="gen-hint" id="genHint">Même graine et mêmes réglages donnent le même plan.</span>
+        </div>
+      </section>
 
       <div class="intro-tech">
         <div class="tech">
@@ -158,7 +189,7 @@
       <div class="stats">
         <div><span>TEMPS FINAL</span><strong id="winTime">00:00.0</strong></div>
         <div><span>MEILLEUR TEMPS</span><strong id="winBest">—</strong></div>
-        <div><span>OUVRIERS ÉVACUÉS</span><strong>8 / 8</strong></div>
+        <div><span>OUVRIERS ÉVACUÉS</span><strong id="winEvac">8 / 8</strong></div>
         <div><span>TECHNIQUES UTILISÉES</span><strong id="winUses">0</strong></div>
       </div>
       <p class="win-note" id="winNote"></p>
@@ -175,6 +206,7 @@
 
   <script src="js/world.js"></script>
   <script src="js/nav.js"></script>
+  <script src="js/generator.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/renderer.js"></script>
   <script src="js/game.js"></script>

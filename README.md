@@ -22,6 +22,27 @@ python3 -m http.server 8000
   Il construit le site avec `build.py` puis le déploie sur GitHub Pages.
   On peut aussi lancer le workflow à la main depuis l'onglet *Actions* du dépôt.
 
+## Générateur de niveau
+
+Le panneau **GÉNÉRATEUR DE NIVEAU** de l'écran d'accueil construit un nouveau plan à partir de quatre réglages :
+
+| Paramètre | Effet |
+| --- | --- |
+| **Graine** | Texte ou nombre. Une même graine avec les mêmes réglages redonne exactement le même plan. Vide, une graine est proposée au hasard. |
+| **Pièces** | Nombre de pièces, de 6 à 12. Chaque pièce a une porte sur le couloir central. |
+| **Ouvriers** | Nombre d'ouvriers, de 2 à 16, répartis dans les pièces. |
+| **Mobilier** | Densité de meubles, de 0 à 100 %. |
+
+- **GÉNÉRER LE PLAN** crée le niveau et l'affiche derrière l'accueil.
+- **PLAN CLASSIQUE** revient au plan d'origine du jeu.
+- **COPIER LE LIEN** copie l'adresse du plan : elle contient la graine et les réglages.
+  Exemple : `index.html?seed=TEST-42&pieces=10&ouvriers=12&mobilier=90`.
+  Ouvrir ce lien, ou le partager, rouvre le même plan.
+- Chaque niveau garde son propre meilleur temps dans le navigateur.
+- Le générateur est déterministe : il n'utilise pas `Math.random` pour le plan.
+  Il vérifie aussi que chaque ouvrier peut rejoindre sa place dans la zone sûre.
+- En cas de blocage, un meuble gênant est retiré du plan généré (jamais sur le plan classique).
+
 ## But
 
 Huit ouvriers travaillent dans le bâtiment et n'ont pas entendu l'alerte.
@@ -67,6 +88,7 @@ js/world.js       plan, murs, portes, mobilier, ouvriers, techniques
 js/nav.js         grille de navigation, A*, lissage des chemins, collisions
 js/renderer.js    moteur WebGL : shader de fond quadrillé + shader de formes
 js/audio.js       sons synthétisés avec l'API Web Audio
+js/generator.js   générateur de niveau reproductible (graine, pièces, portes, mobilier, ouvriers)
 js/game.js        règles, rendu de la scène, entrées, boucle de jeu
 build.py          construit le site à publier dans dist/
 .github/workflows/pages.yml  workflow GitHub Actions : build + déploiement GitHub Pages
@@ -78,4 +100,5 @@ traits et halos (personnages, mobilier, effets, particules). Les étiquettes du 
 HTML positionnés sur la caméra pour rester nettes.
 
 Un point d'entrée de débogage est disponible dans la console : `Chantier.debug` (état, aperçu de l'outil,
-téléportation du joueur pour les tests).
+téléportation du joueur pour les tests) et `Chantier.LevelGen.generate({ seed, rooms, workers, furniture })`
+pour obtenir un niveau en données.
