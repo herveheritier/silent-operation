@@ -13,6 +13,15 @@ python3 -m http.server 8000
 # puis ouvrir http://localhost:8000
 ```
 
+## Build et publication (GitHub Pages)
+
+- **Jeu en ligne :** <https://herveheritier.github.io/silent-operation/>
+- **Construire localement :** `python3 build.py` crée le dossier `dist/` avec `index.html`, `style.css` et `js/`.
+  Pour tester ce dossier : `python3 -m http.server 8000 --directory dist`.
+- **Publier :** un `git push` sur `main` lance le workflow `.github/workflows/pages.yml`.
+  Il construit le site avec `build.py` puis le déploie sur GitHub Pages.
+  On peut aussi lancer le workflow à la main depuis l'onglet *Actions* du dépôt.
+
 ## But
 
 Huit ouvriers travaillent dans le bâtiment et n'ont pas entendu l'alerte.
@@ -59,6 +68,8 @@ js/nav.js         grille de navigation, A*, lissage des chemins, collisions
 js/renderer.js    moteur WebGL : shader de fond quadrillé + shader de formes
 js/audio.js       sons synthétisés avec l'API Web Audio
 js/game.js        règles, rendu de la scène, entrées, boucle de jeu
+build.py          construit le site à publier dans dist/
+.github/workflows/pages.yml  workflow GitHub Actions : build + déploiement GitHub Pages
 ```
 
 Le rendu utilise un seul contexte WebGL 1.0 : un shader plein écran dessine le papier bleu quadrillé,
