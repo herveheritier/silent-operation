@@ -52,12 +52,15 @@ Le chrono tourne ; le meilleur temps est enregistré dans le navigateur.
 
 ## Commandes
 
+Chaque technique s'utilise là où se trouve le joueur : la touche lance l'action autour de vous (ou à vos pieds).
+Une technique peut aussi viser un lieu précis (`target: 'point'` dans `js/world.js`) : le code garde ce mode pour une évolution future.
+
 | Action | Touche |
 | --- | --- |
 | Se déplacer | `ZQSD` / `WASD` / flèches |
-| Viser | Souris |
-| Utiliser la technique sélectionnée | Clic gauche ou `Espace` |
-| Changer de technique | `1` à `4` ou molette |
+| Lancer une technique autour de vous | `1` à `4` |
+| Lancer la technique sélectionnée | Clic gauche ou `Espace` |
+| Changer d'outil (aperçu) | Molette ou clic sur une carte |
 | Pause | `P` ou `Échap` |
 | Recommencer | `R` |
 | Couper le son | `M` |
@@ -66,14 +69,14 @@ Le chrono tourne ; le meilleur temps est enregistré dans le navigateur.
 
 | Touche | Technique | Effet |
 | --- | --- | --- |
-| `1` | **Mégaphone** | Appelle les ouvriers proches vers le point visé. Les murs bloquent le son. Recharge : 3,2 s. |
-| `2` | **Balise** | Attire les ouvriers dans un rayon de 5,7 m pendant 9 s. Deux balises maximum. Recharge : 4,5 s. |
-| `3` | **Café** | Attire les ouvriers proches. Ceux qui atteignent la machine à café filent directement au point de rassemblement. Recharge : 19 s. |
+| `1` | **Mégaphone** | Appelle les ouvriers autour de vous. Les murs bloquent le son. Recharge : 3,2 s. |
+| `2` | **Balise** | Pose une balise à vos pieds : attire les ouvriers dans un rayon de 5,7 m pendant 9 s. Deux balises maximum. Recharge : 4,5 s. |
+| `3` | **Café** | Installe un café à vos pieds : attire les ouvriers proches, et ceux qui l'atteignent filent directement au point de rassemblement. Recharge : 19 s. |
 | `4` | **Sifflet** | Fait fuir les ouvriers autour de vous. Recharge : 5 s. |
 
 ## Astuces
 
-- La balise et le café attirent à travers les cloisons : les ouvriers trouvent seuls le chemin par les portes.
+- La balise et le café attirent à travers les cloisons : les ouvriers trouvent seuls le chemin par les portes. Ils se posent à l'endroit où vous êtes.
 - Le mégaphone et le sifflet sont bloqués par les murs : placez-vous près des portes ou à l'intérieur des pièces.
 - Une balise posée juste devant la sortie Est attire les ouvriers des pièces voisines, qui sortent et rejoignent aussitôt la zone sûre.
 - Le sifflet pousse les ouvriers dans la direction opposée à la vôtre : placez-vous dos à la sortie.

@@ -747,20 +747,39 @@
     toast(hit === 1 ? '1 ouvrier détale !' : hit + ' ouvriers détalent !', 'bad');
   }
 
-  /* Aperçu de l'outil sélectionné au curseur. */
+  /* Aperçu de l'outil sélectionné.
+     target 'self' : l'action se fait sur le joueur (techniques actuelles).
+     target 'point' : l'action vise un lieu au curseur (réservé aux évolutions futures). */
   function getPreview() {
     var id = G.selected, tool = T[id], mw = mouseWorld(), px = G.player.x, py = G.player.y;
+    var self = tool.target !== 'point';
+    var tx = self ? px : mw.x, ty = self ? py : mw.y;
     var p = {
-      id: id, tool: tool, x: mw.x, y: mw.y, tx: mw.x, ty: mw.y, mx: mw.x, my: mw.y, px: px, py: py,
+      id: id, tool: tool, self: self, x: tx, y: ty, tx: tx, ty: ty, mx: mw.x, my: mw.y, px: px, py: py,
       cd: G.cooldown[id], cooling: G.cooldown[id] > 0, valid: true, geomOk: true, placeOk: false,
       reason: '', note: '', targets: [], blockNoTargets: false, nearCount: 0, distance: 0
     };
     var i, n;
 
     if (id === 'whistle') {
-      p.x = px; p.y = py; p.tx = px; p.ty = py;
       p.targets = whistleTargets();
       if (!p.targets.length) { p.blockNoTargets = true; p.reason = 'Aucun ouvrier à portée'; }
+    } else if (self) {
+      p.placeOk = nav.walkable(px, py);
+      if (!p.placeOk) {
+        p.geomOk = false; p.reason = 'Place invalide';
+      } else if (id === 'beacon' && activeBeacons() >= tool.maxActive) {
+        p.geomOk = false; p.reason = '2 balises déjà actives';
+      } else if (id === 'megaphone') {
+        p.targets = megaphoneTargets(px, py);
+        if (!p.targets.length) { p.blockNoTargets = true; p.reason = 'Aucun ouvrier ne vous entend'; }
+      } else if (id === 'coffee') {
+        for (i = 0; i < G.npcs.length; i++) {
+          n = G.npcs[i];
+          if (isLureable(n) && dist(px, py, n.x, n.y) <= tool.radius) p.nearCount++;
+        }
+        if (!p.nearCount) p.note = 'Personne à proximité pour le moment';
+      }
     } else {
       var onMap = isFinite(mw.x) && mw.x > 0.6 && mw.x < W.w - 0.6 && mw.y > 0.6 && mw.y < W.h - 0.6;
       p.placeOk = onMap && nav.walkable(mw.x, mw.y);
@@ -1288,6 +1307,29 @@
       return;
     }
 
+    // Outil « self » : zone d'effet centrée sur le joueur.
+    if (p.self) {
+      r.circle(pl.x, pl.y, tool.radius, { color: tool.color, alpha: active ? 0.05 : 0.02 });
+      r.ring(pl.x, pl.y, tool.radius, 0.055, { color: col, alpha: active ? 0.6 : 0.25 });
+      if (id === 'megaphone') {
+        if (active && p.geomOk) r.ring(pl.x, pl.y, 0.62 + 0.08 * Math.sin(t * 4), 0.05, { color: col, alpha: 0.6 });
+      } else if (id === 'beacon') {
+        r.ring(pl.x, pl.y, 0.46, 0.05, { color: col, alpha: active && p.geomOk ? 0.6 : 0.25 });
+      } else if (id === 'coffee') {
+        r.box(pl.x, pl.y, 0.88, 0.72, { color: '#17384d', alpha: active && p.geomOk ? 0.55 : 0.22, radius: 0.16, outline: 0.055, outlineColor: col, outlineAlpha: active && p.geomOk ? 0.8 : 0.35 });
+      }
+      if (!p.cooling) {
+        for (i = 0; i < G.npcs.length; i++) {
+          n = G.npcs[i];
+          var inRange = false;
+          if (id === 'megaphone') inRange = p.targets.indexOf(n) >= 0;
+          else if (p.geomOk && isLureable(n) && dist(pl.x, pl.y, n.x, n.y) <= tool.radius) inRange = true;
+          if (inRange) r.ring(n.x, n.y, 0.49, 0.05, { color: col, alpha: 0.55 });
+        }
+      }
+      return;
+    }
+
     // Cercle de portée maximal autour du joueur
     r.ring(pl.x, pl.y, tool.range, 0.038, { color: tool.color, alpha: active ? 0.2 : 0.09 });
 
@@ -1348,7 +1390,14 @@
     renderer._drawBackground(t);
     renderer.begin();
     drawStatic(renderer);
-    var p = (G.state === 'playing' && G.mouse.inside && !G.mouse.overUI) ? getPreview() : null;
+    var p = null;
+    if (G.state === 'playing') {
+      if (T[G.selected].target === 'point') {
+        if (G.mouse.inside && !G.mouse.overUI) p = getPreview();
+      } else {
+        p = getPreview();
+      }
+    }
     drawBeacons(renderer, t);
     drawCafes(renderer, t);
     if (p) drawPreviewGround(renderer, t, p);
@@ -1356,7 +1405,7 @@
     drawBubbles(renderer, t);
     drawPulses(renderer);
     drawParticles(renderer);
-    if (p) drawReticle(renderer, t, p);
+    if (p && !p.self) drawReticle(renderer, t, p);
     renderer.flush();
   }
 
@@ -1505,7 +1554,8 @@
     if (dom.timer.textContent !== timerText) dom.timer.textContent = timerText;
     updateToolCards();
     var hint = dom.cursorHint, show = false, text = '', tone = '';
-    if (G.state === 'playing' && G.mouse.inside && !G.mouse.overUI) {
+    var selfTool = T[G.selected].target !== 'point';
+    if (G.state === 'playing' && (selfTool || (G.mouse.inside && !G.mouse.overUI))) {
       var p = getPreview();
       if (!p.valid && p.reason) { text = p.reason; tone = 'bad'; show = true; }
       else if (p.note) { text = p.note; tone = 'note'; show = true; }
@@ -1514,8 +1564,16 @@
       if (hint.textContent !== text) hint.textContent = text;
       if (hint.getAttribute('data-tone') !== tone) hint.setAttribute('data-tone', tone);
       hint.classList.add('show');
-      var hx = Math.max(6, Math.min(G.mouse.x + 20, window.innerWidth - 200));
-      var hy = Math.max(6, Math.min(G.mouse.y + 22, window.innerHeight - 36));
+      var hx, hy;
+      if (selfTool) {
+        hx = G.cam.ox + G.player.x * G.cam.z + 26;
+        hy = G.cam.oy + G.player.y * G.cam.z - 38;
+      } else {
+        hx = G.mouse.x + 20;
+        hy = G.mouse.y + 22;
+      }
+      hx = Math.max(6, Math.min(hx, window.innerWidth - 200));
+      hy = Math.max(6, Math.min(hy, window.innerHeight - 36));
       hint.style.transform = 'translate(' + hx.toFixed(1) + 'px, ' + hy.toFixed(1) + 'px)';
     } else {
       hint.classList.remove('show');
@@ -1551,7 +1609,12 @@
 
     if (c === 'KeyP' || c === 'Escape') { togglePause(); return; }
     if (c === 'KeyR') { startGame(); return; }
-    if (DIGIT_TOOL[c]) { e.preventDefault(); selectTool(DIGIT_TOOL[c], true); return; }
+    if (DIGIT_TOOL[c]) {
+      e.preventDefault();
+      selectTool(DIGIT_TOOL[c], true);
+      useTool();
+      return;
+    }
     if (c === 'Space') { e.preventDefault(); useTool(); return; }
     if (MOVE_KEYS[c]) { G.keys[c] = true; }
   }

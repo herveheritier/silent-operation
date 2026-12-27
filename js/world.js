@@ -177,24 +177,26 @@
   });
 
   /* ---------- Techniques ---------- */
+  /* target : 'self' = l'action se fait autour du joueur ;
+     'point' = l'action vise un lieu choisi au curseur (réservé aux évolutions futures). */
   C.TOOLS = {
     megaphone: {
-      id: 'megaphone', name: 'Mégaphone', short: 'Appel dirigé', key: '1', order: 1,
+      id: 'megaphone', name: 'Mégaphone', short: 'Appel autour de vous', key: '1', order: 1, target: 'self',
       color: '#62d9ff', cooldown: 3.2, range: 6.2, radius: 4.7, duration: 0,
-      desc: "Appel à l'endroit visé. Les murs bloquent le son."
+      desc: "Appel autour de vous. Les murs bloquent le son."
     },
     beacon: {
-      id: 'beacon', name: 'Balise', short: 'Aimant lumineux', key: '2', order: 2,
+      id: 'beacon', name: 'Balise', short: 'Aimant lumineux', key: '2', order: 2, target: 'self',
       color: '#ffd166', cooldown: 4.5, range: 8.0, radius: 5.7, duration: 9.0, maxActive: 2,
-      desc: "Attire les ouvriers proches pendant 9 secondes."
+      desc: "Pose une balise à vos pieds : attire les ouvriers proches pendant 9 secondes."
     },
     coffee: {
-      id: 'coffee', name: 'Café', short: 'Lure puis sortie', key: '3', order: 3,
+      id: 'coffee', name: 'Café', short: 'Lure puis sortie', key: '3', order: 3, target: 'self',
       color: '#ff9b6a', cooldown: 19.0, range: 5.0, radius: 5.5, duration: 12.0,
-      desc: "Ceux qui l'atteignent filent au point de rassemblement."
+      desc: "Installe un café à vos pieds : ceux qui l'atteignent filent au point de rassemblement."
     },
     whistle: {
-      id: 'whistle', name: 'Sifflet', short: 'Fuite paniquée', key: '4', order: 4,
+      id: 'whistle', name: 'Sifflet', short: 'Fuite paniquée', key: '4', order: 4, target: 'self',
       color: '#ff6b6b', cooldown: 5.0, range: 0, radius: 3.4, duration: 0,
       desc: "Fait fuir les ouvriers autour de vous."
     }
