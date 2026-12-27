@@ -90,6 +90,31 @@
     '}'
   ].join('\n');
 
+  var DARK_VS = [
+    'attribute vec2 a_pos;',
+    'void main() { gl_Position = vec4(a_pos, 0.0, 1.0); }'
+  ].join('\n');
+
+  var DARK_FS = [
+    'precision mediump float;',
+    'uniform vec2 u_res; uniform vec2 u_offset; uniform float u_zoom; uniform float u_dark;',
+    'uniform vec3 u_lights[6];',
+    'void main() {',
+    '  vec2 frag = vec2(gl_FragCoord.x, u_res.y - gl_FragCoord.y);',
+    '  vec2 w = (frag - u_offset) / u_zoom;',
+    '  float a = u_dark;',
+    '  for (int i = 0; i < 6; i++) {',
+    '    vec3 L = u_lights[i];',
+    '    if (L.z > 0.01) {',
+    '      float d = length(w - L.xy) / L.z;',
+    '      float lit = 1.0 - smoothstep(0.35, 1.0, d);',
+    '      a *= 1.0 - lit;',
+    '    }',
+    '  }',
+    '  gl_FragColor = vec4(0.004, 0.016, 0.03, a);',
+    '}'
+  ].join('\n');
+
   function Renderer(canvas) {
     this.canvas = canvas;
     var opts = { antialias: false, alpha: false, depth: false, stencil: false, premultipliedAlpha: false };
@@ -98,6 +123,15 @@
     var gl = this.gl;
     this.bg = this._makeProgram(BG_VS, BG_FS);
     this.shape = this._makeProgram(SHAPE_VS, SHAPE_FS);
+    this.dark = this._makeProgram(DARK_VS, DARK_FS);
+    this.dk = {
+      aPos: gl.getAttribLocation(this.dark.program, 'a_pos'),
+      uRes: gl.getUniformLocation(this.dark.program, 'u_res'),
+      uOffset: gl.getUniformLocation(this.dark.program, 'u_offset'),
+      uZoom: gl.getUniformLocation(this.dark.program, 'u_zoom'),
+      uDark: gl.getUniformLocation(this.dark.program, 'u_dark'),
+      uLights: gl.getUniformLocation(this.dark.program, 'u_lights')
+    };
     this.bg.aPos = gl.getAttribLocation(this.bg.program, 'a_pos');
     this.bg.uRes = gl.getUniformLocation(this.bg.program, 'u_res');
     this.bg.uOffset = gl.getUniformLocation(this.bg.program, 'u_offset');
@@ -333,6 +367,27 @@
     gl.enableVertexAttribArray(sh.aExtra); gl.vertexAttribPointer(sh.aExtra, 2, gl.FLOAT, false, s, 48);
     gl.uniform2f(sh.uRes, this.bufW, this.bufH);
     gl.drawArrays(gl.TRIANGLES, 0, this.count);
+  };
+
+  /* Voile sombre percé de lumières (mode nuit). lights = [[x, y, rayon], ...] en unités monde. */
+  Renderer.prototype.drawDark = function (lights, darkness) {
+    var gl = this.gl, d = this.dk;
+    var arr = new Float32Array(18), i, L;
+    for (i = 0; i < 6; i++) {
+      L = lights[i];
+      if (L) { arr[i * 3] = L[0]; arr[i * 3 + 1] = L[1]; arr[i * 3 + 2] = L[2]; }
+    }
+    gl.useProgram(this.dark.program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.bgBuf);
+    gl.enableVertexAttribArray(d.aPos);
+    gl.vertexAttribPointer(d.aPos, 2, gl.FLOAT, false, 0, 0);
+    gl.uniform2f(d.uRes, this.bufW, this.bufH);
+    gl.uniform2f(d.uOffset, this.offX, this.offY);
+    gl.uniform1f(d.uZoom, this.zoom);
+    gl.uniform1f(d.uDark, darkness);
+    gl.uniform3fv(d.uLights, arr);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.enableVertexAttribArray(this.bg.aPos);
   };
 
   C.Renderer = Renderer;

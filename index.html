@@ -72,7 +72,7 @@
 
       <h1 id="introTitle">CHANTIER <em>7</em></h1>
       <p class="intro-sub">OPÉRATION ÉVACUATION</p>
-      <p class="intro-lead"><span id="introCount">8</span> ouvriers travaillent encore dans le bâtiment. Ils n'ont pas entendu l'alerte. Faites-les sortir avec vos techniques, puis conduisez-les au <strong>point de rassemblement</strong>.</p>
+      <p class="intro-lead" id="introLead">8 ouvriers travaillent encore dans le bâtiment. Ils n'ont pas entendu l'alerte. Faites-les sortir avec vos techniques, puis conduisez-les au <strong>point de rassemblement</strong>.</p>
 
       <section class="gen-panel" aria-label="Générateur de niveau">
         <div class="gen-head">
@@ -103,6 +103,15 @@
           <button class="btn btn-ghost btn-small" id="btnCopyLink" data-action="copy" type="button">COPIER LE LIEN</button>
           <span class="gen-hint" id="genHint">Même graine et mêmes réglages donnent le même plan.</span>
         </div>
+      </section>
+
+      <section class="mode-panel" aria-label="Mode de jeu">
+        <div class="gen-head">
+          <span class="eyebrow">MODE DE JEU</span>
+          <span class="gen-current" id="modeCurrent">Normal</span>
+        </div>
+        <div class="mode-list" id="modeList" role="group" aria-label="Choisir un mode"></div>
+        <p class="mode-desc" id="modeDesc"></p>
       </section>
 
       <div class="intro-tech">

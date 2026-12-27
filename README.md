@@ -43,6 +43,23 @@ Le panneau **GÉNÉRATEUR DE NIVEAU** de l'écran d'accueil construit un nouveau
   Il vérifie aussi que chaque ouvrier peut rejoindre sa place dans la zone sûre.
 - En cas de blocage, un meuble gênant est retiré du plan généré (jamais sur le plan classique).
 
+## Modes de jeu
+
+Le panneau **MODE DE JEU** de l'écran d'accueil propose sept modes.
+Le mode choisi s'écrit aussi dans l'adresse : `index.html?mode=stock`, `?mode=nuit`, etc.
+Il se combine avec le générateur de niveau (`?seed=TEST-42&mode=nuit`).
+Chaque niveau garde un meilleur temps par mode.
+
+| Mode | Nom | Règle |
+| --- | --- | --- |
+| `normal` | **Normal** | Le jeu d'origine : techniques à recharges, tous les ouvriers à évacuer. |
+| `stock` | **Stock limité** | Plus de recharges : mégaphone 4, balise 3, café 2, sifflet 3. Le score est le nombre d'actions, puis le temps. |
+| `sansbruit` | **Sans bruit** | Le mégaphone et le sifflet sont interdits. Seuls la balise et le café sont autorisés. |
+| `curseur` | **Au curseur** | Chaque technique vise le point indiqué par le curseur, à portée du joueur. |
+| `vagues` | **Vagues** | Les ouvriers entrent par vagues (3, 3, 2 sur le plan classique). La vague suivante arrive quand la précédente est évacuée. |
+| `nuit` | **Nuit** | Coupure de courant : on ne voit qu'autour du joueur, des balises, des cafés et de la zone sûre. Le mégaphone porte moins loin (3,7 m). |
+| `escorte` | **Escorte** | Un seul ouvrier, blessé et lent, ne réagit pas aux techniques : il suit le joueur quand il est proche. Il faut le mener au point de rassemblement. |
+
 ## But
 
 Huit ouvriers travaillent dans le bâtiment et n'ont pas entendu l'alerte.
@@ -53,7 +70,7 @@ Le chrono tourne ; le meilleur temps est enregistré dans le navigateur.
 ## Commandes
 
 Chaque technique s'utilise là où se trouve le joueur : la touche lance l'action autour de vous (ou à vos pieds).
-Une technique peut aussi viser un lieu précis (`target: 'point'` dans `js/world.js`) : le code garde ce mode pour une évolution future.
+En mode **Au curseur**, ou pour une technique avec `target: 'point'` dans `js/world.js`, la technique vise le lieu pointé par la souris, à portée du joueur.
 
 | Action | Touche |
 | --- | --- |

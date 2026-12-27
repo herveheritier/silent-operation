@@ -26,14 +26,38 @@
   function storeSet(key, value) {
     try { window.localStorage.setItem(key, String(value)); } catch (e) { /* stockage indisponible */ }
   }
-  /* Meilleur temps : un record par niveau (plan classique ou plan généré). */
+  /* Meilleur temps : un record par niveau et par mode. */
   function bestKey() {
-    var lv = G.level;
-    return (!lv || lv.key === 'classique') ? 'chantier7.best.v1' : 'chantier7.best.v1.' + lv.key;
+    var lv = G.level, m = G.mode || 'normal';
+    var k = 'chantier7.best.v1';
+    if (m !== 'normal') k += '.m.' + m;
+    if (lv && lv.key !== 'classique') k += '.' + lv.key;
+    return k;
   }
   function loadBest() {
     var v = parseFloat(storeGet(bestKey(), ''));
     return isFinite(v) && v > 0 ? v : null;
+  }
+
+  /* ---------- Modes de jeu ---------- */
+  function usesPoint(id) {
+    return G.mode === 'curseur' || T[id].target === 'point';
+  }
+  function toolRadius(id) {
+    return (G.mode === 'nuit' && id === 'megaphone') ? C.NIGHT_MEGAPHONE_RADIUS : T[id].radius;
+  }
+  function stockLeft(id) {
+    return (C.STOCK[id] || 0) - G.uses[id];
+  }
+  function isBanned(id) {
+    return G.mode === 'sansbruit' && (id === 'megaphone' || id === 'whistle');
+  }
+  function planWaves(n) {
+    if (n <= 2) return [n];
+    if (n <= 5) { var a = Math.ceil(n / 2); return [a, n - a]; }
+    var base = Math.floor(n / 3), rem = n % 3, w = [base, base, base];
+    for (var i = 0; i < rem; i++) w[i]++;
+    return w;
   }
 
   var canvas, renderer, nav, dom = {};
@@ -48,6 +72,7 @@
     mouse: { x: 0, y: 0, inside: false, overUI: false },
     cam: { z: 30, ox: 0, oy: 0, dpr: 1 },
     evac: 0, best: null, newRecord: false, nextId: 1, coffeeSweep: 0,
+    mode: 'normal', wave: 0, wavePlan: [],
     level: null,
     labelEls: [], labelById: {}
   };
@@ -386,16 +411,25 @@
      ============================================================ */
   function rand(a, b) { return a + Math.random() * (b - a); }
 
-  function makeNpc(def, idx) {
-    return {
+  function makeNpc(def, idx, plan) {
+    var wave = 0, cum = 0, i;
+    if (plan) for (i = 0; i < plan.length; i++) { cum += plan[i]; if (idx < cum) { wave = i; break; } }
+    var npc = {
       id: def.id, name: def.name, idx: idx, room: def.room, hat: def.hat,
       x: def.x, y: def.y, homeX: def.homeX, homeY: def.homeY,
       speed: def.speed, lureSpeed: def.lureSpeed, evacSpeed: C.EVAC_SPEED + (idx % 4) * 0.06,
       state: 'working', path: [], lure: null, lureKind: null, bubble: null,
       idleTimer: 0, waitTimer: rand(0.3, 1.8), walkPhase: rand(0, TAU), faceIdle: rand(0, TAU),
       moving: false, caffeinated: false, slot: C.SLOTS[idx % C.SLOTS.length], retry: 0,
-      reaction: 0
+      reaction: 0, wave: wave, followTimer: 0
     };
+    if (G.mode === 'vagues' && wave > 0) npc.state = 'waiting';
+    if (G.mode === 'escorte') {
+      npc.state = 'escort';
+      npc.speed = C.ESCORT_SPEED;
+      npc.bubble = { type: 'question', age: 0, ttl: 1.35, persistent: true };
+    }
+    return npc;
   }
 
   function isLureable(npc) {
@@ -414,24 +448,24 @@
 
   /* Cibles du mégaphone : portée + ligne de vue sonore depuis le point visé. */
   function megaphoneTargets(tx, ty) {
-    var out = [], tool = T.megaphone, i, n;
+    var out = [], rad = toolRadius('megaphone'), i, n;
     for (i = 0; i < G.npcs.length; i++) {
       n = G.npcs[i];
       if (!isLureable(n)) continue;
-      if (dist(tx, ty, n.x, n.y) > tool.radius) continue;
+      if (dist(tx, ty, n.x, n.y) > rad) continue;
       if (!nav.hasLOS(tx, ty, n.x, n.y)) continue;
       out.push(n);
     }
     return out;
   }
 
-  function whistleTargets() {
-    var out = [], tool = T.whistle, px = G.player.x, py = G.player.y, i, n;
+  function whistleTargets(tx, ty) {
+    var out = [], rad = toolRadius('whistle'), i, n;
     for (i = 0; i < G.npcs.length; i++) {
       n = G.npcs[i];
       if (!isLureable(n)) continue;
-      if (dist(px, py, n.x, n.y) > tool.radius) continue;
-      if (!nav.hasLOS(px, py, n.x, n.y)) continue;
+      if (dist(tx, ty, n.x, n.y) > rad) continue;
+      if (!nav.hasLOS(tx, ty, n.x, n.y)) continue;
       out.push(n);
     }
     return out;
@@ -518,6 +552,36 @@
     if (G.evac >= G.npcs.length) endGame();
   }
 
+  /* Mode vagues : active la vague suivante quand la vague en cours est évacuée. */
+  function checkWaveAdvance() {
+    var waiting = 0, allSafe = true, i, n;
+    for (i = 0; i < G.npcs.length; i++) {
+      n = G.npcs[i];
+      if (n.state === 'waiting') waiting++;
+      else if (n.state !== 'safe') allSafe = false;
+    }
+    if (!waiting || !allSafe) return;
+    G.wave++;
+    var activated = 0;
+    for (i = 0; i < G.npcs.length; i++) {
+      n = G.npcs[i];
+      if (n.state === 'waiting' && n.wave === G.wave) {
+        n.state = 'working';
+        n.waitTimer = rand(0.4, 1.6);
+        n.path = [];
+        activated++;
+        spawnBurst(n.x, n.y, { count: 10, colors: ['#ffd166', '#fff3dd', '#62d9ff'], speed: 1.1, life: 0.6, size: 0.06 });
+        setBubble(n, 'question', false, 1.2);
+      }
+    }
+    if (activated) {
+      C.Sound.select();
+      toast('Vague ' + (G.wave + 1) + ' / ' + G.wavePlan.length + ' : ' + activated +
+        (activated > 1 ? ' ouvriers entrent' : ' ouvrier entre') + ' dans le bâtiment.', 'warn');
+      updateEvacUI();
+    }
+  }
+
   function walkPath(npc, dt, speed) {
     var remaining = speed * dt, guard = 0;
     while (remaining > 0 && npc.path.length && guard++ < 24) {
@@ -565,6 +629,32 @@
     var lure, path, fp;
 
     switch (npc.state) {
+      case 'waiting':
+        break;
+
+      case 'escort': {
+        if (!C.insideBuilding(npc.x, npc.y)) { startEvacuating(npc); break; }
+        var ed = dist(npc.x, npc.y, G.player.x, G.player.y);
+        if (ed > 1.15) {
+          npc.followTimer = (npc.followTimer || 0) - dt;
+          if (!npc.path.length || npc.followTimer <= 0) {
+            var ep = nav.findPath(npc.x, npc.y, G.player.x, G.player.y);
+            if (ep && ep.length) npc.path = ep;
+            npc.followTimer = 0.25;
+          }
+          if (npc.path.length) {
+            walkPath(npc, dt, npc.speed);
+            npc.walkPhase += dt * npc.speed * 6.4;
+            npc.moving = true;
+          }
+        } else {
+          npc.path = [];
+          npc.faceIdle = Math.atan2(G.player.y - npc.y, G.player.x - npc.x);
+        }
+        if (!C.insideBuilding(npc.x, npc.y)) startEvacuating(npc);
+        break;
+      }
+
       case 'working':
         if (!C.insideBuilding(npc.x, npc.y)) { startEvacuating(npc); break; }
         if (npc.path.length) {
@@ -690,8 +780,8 @@
   }
 
   function fireMegaphone(p) {
-    var tool = T.megaphone, targets = megaphoneTargets(p.x, p.y), hit = 0, i;
-    G.pulses.push({ kind: 'megaphone', x: p.x, y: p.y, age: 0, dur: 0.62, radius: tool.radius });
+    var rad = toolRadius('megaphone'), targets = megaphoneTargets(p.x, p.y), hit = 0, i;
+    G.pulses.push({ kind: 'megaphone', x: p.x, y: p.y, age: 0, dur: 0.62, radius: rad });
     for (i = 0; i < targets.length; i++) {
       if (applyLure(targets[i], 'megaphone', p.x, p.y, null, 'call', false, G.time + 6.5)) {
         hit++;
@@ -730,12 +820,12 @@
     toast('Café installé : ' + (hit === 1 ? '1 ouvrier accourt.' : hit > 1 ? hit + ' ouvriers accourent.' : "personne à portée pour l'instant."), 'coffee');
   }
 
-  function fireWhistle(targets) {
-    var tool = T.whistle, px = G.player.x, py = G.player.y, hit = 0, i, n, dx, dy, d, fp;
-    G.pulses.push({ kind: 'whistle', x: px, y: py, age: 0, dur: 0.42, radius: tool.radius });
+  function fireWhistle(p, targets) {
+    var tool = T.whistle, rad = toolRadius('whistle'), cx = p.tx, cy = p.ty, hit = 0, i, n, dx, dy, d, fp;
+    G.pulses.push({ kind: 'whistle', x: cx, y: cy, age: 0, dur: 0.42, radius: rad });
     for (i = 0; i < targets.length; i++) {
       n = targets[i];
-      dx = n.x - px; dy = n.y - py; d = Math.sqrt(dx * dx + dy * dy);
+      dx = n.x - cx; dy = n.y - cy; d = Math.sqrt(dx * dx + dy * dy);
       if (d < 0.001) { dx = Math.cos(n.faceIdle); dy = Math.sin(n.faceIdle); d = 1; }
       fp = nav.nearestWalkable(n.x + (dx / d) * 2.5, n.y + (dy / d) * 2.5, 22);
       if (fp && applyLure(n, 'whistle', fp.x, fp.y, null, 'whistle', false, G.time + 2.3)) {
@@ -748,22 +838,24 @@
   }
 
   /* Aperçu de l'outil sélectionné.
-     target 'self' : l'action se fait sur le joueur (techniques actuelles).
-     target 'point' : l'action vise un lieu au curseur (réservé aux évolutions futures). */
+     target 'self' : l'action se fait sur le joueur.
+     target 'point' (ou mode au curseur) : l'action vise un lieu choisi au curseur. */
   function getPreview() {
     var id = G.selected, tool = T[id], mw = mouseWorld(), px = G.player.x, py = G.player.y;
-    var self = tool.target !== 'point';
+    var self = !usesPoint(id);
+    var rad = toolRadius(id);
     var tx = self ? px : mw.x, ty = self ? py : mw.y;
     var p = {
       id: id, tool: tool, self: self, x: tx, y: ty, tx: tx, ty: ty, mx: mw.x, my: mw.y, px: px, py: py,
       cd: G.cooldown[id], cooling: G.cooldown[id] > 0, valid: true, geomOk: true, placeOk: false,
       reason: '', note: '', targets: [], blockNoTargets: false, nearCount: 0, distance: 0
     };
-    var i, n;
+    var i, n, escortMode = G.mode === 'escorte';
 
-    if (id === 'whistle') {
-      p.targets = whistleTargets();
-      if (!p.targets.length) { p.blockNoTargets = true; p.reason = 'Aucun ouvrier à portée'; }
+    if (G.mode === 'stock' && stockLeft(id) <= 0) {
+      p.geomOk = false; p.reason = 'Stock épuisé';
+    } else if (isBanned(id)) {
+      p.geomOk = false; p.reason = 'Interdit en mode sans bruit';
     } else if (self) {
       p.placeOk = nav.walkable(px, py);
       if (!p.placeOk) {
@@ -772,13 +864,22 @@
         p.geomOk = false; p.reason = '2 balises déjà actives';
       } else if (id === 'megaphone') {
         p.targets = megaphoneTargets(px, py);
-        if (!p.targets.length) { p.blockNoTargets = true; p.reason = 'Aucun ouvrier ne vous entend'; }
+        if (!p.targets.length) {
+          if (escortMode) p.note = 'Il ne réagit pas aux techniques';
+          else { p.blockNoTargets = true; p.reason = 'Aucun ouvrier ne vous entend'; }
+        }
+      } else if (id === 'whistle') {
+        p.targets = whistleTargets(px, py);
+        if (!p.targets.length) {
+          if (escortMode) p.note = 'Il ne réagit pas aux techniques';
+          else { p.blockNoTargets = true; p.reason = 'Aucun ouvrier à portée'; }
+        }
       } else if (id === 'coffee') {
         for (i = 0; i < G.npcs.length; i++) {
           n = G.npcs[i];
-          if (isLureable(n) && dist(px, py, n.x, n.y) <= tool.radius) p.nearCount++;
+          if (isLureable(n) && dist(px, py, n.x, n.y) <= rad) p.nearCount++;
         }
-        if (!p.nearCount) p.note = 'Personne à proximité pour le moment';
+        if (!p.nearCount && !escortMode) p.note = 'Personne à proximité pour le moment';
       }
     } else {
       var onMap = isFinite(mw.x) && mw.x > 0.6 && mw.x < W.w - 0.6 && mw.y > 0.6 && mw.y < W.h - 0.6;
@@ -793,13 +894,22 @@
           p.geomOk = false; p.reason = '2 balises déjà actives';
         } else if (id === 'megaphone') {
           p.targets = megaphoneTargets(mw.x, mw.y);
-          if (!p.targets.length) { p.blockNoTargets = true; p.reason = 'Aucun ouvrier ne vous entend'; }
+          if (!p.targets.length) {
+            if (escortMode) p.note = 'Il ne réagit pas aux techniques';
+            else { p.blockNoTargets = true; p.reason = 'Aucun ouvrier ne vous entend'; }
+          }
+        } else if (id === 'whistle') {
+          p.targets = whistleTargets(mw.x, mw.y);
+          if (!p.targets.length) {
+            if (escortMode) p.note = 'Il ne réagit pas aux techniques';
+            else { p.blockNoTargets = true; p.reason = 'Aucun ouvrier à portée'; }
+          }
         } else if (id === 'coffee') {
           for (i = 0; i < G.npcs.length; i++) {
             n = G.npcs[i];
-            if (isLureable(n) && dist(mw.x, mw.y, n.x, n.y) <= tool.radius) p.nearCount++;
+            if (isLureable(n) && dist(mw.x, mw.y, n.x, n.y) <= rad) p.nearCount++;
           }
-          if (!p.nearCount) p.note = 'Personne à proximité pour le moment';
+          if (!p.nearCount && !escortMode) p.note = 'Personne à proximité pour le moment';
         }
       }
     }
@@ -813,12 +923,12 @@
     var p = getPreview();
     if (!p.valid) { C.Sound.error(); shakeHint(); return; }
     var id = p.id;
-    G.cooldown[id] = T[id].cooldown;
+    if (G.mode !== 'stock') G.cooldown[id] = T[id].cooldown;
     G.uses[id]++;
     if (id === 'megaphone') fireMegaphone(p);
     else if (id === 'beacon') fireBeacon(p);
     else if (id === 'coffee') fireCoffee(p);
-    else if (id === 'whistle') fireWhistle(p.targets);
+    else if (id === 'whistle') fireWhistle(p, p.targets);
     updateToolCards(true);
   }
 
@@ -919,6 +1029,7 @@
       }
       updateEntities(dt);
       for (i = 0; i < G.npcs.length; i++) updateNpc(G.npcs[i], dt);
+      if (G.mode === 'vagues') checkWaveAdvance();
       updatePulses(dt);
       updateParticles(dt);
     } else if (G.state === 'ending') {
@@ -951,6 +1062,8 @@
     dom.evacCount.textContent = G.evac + ' / ' + total;
     for (var i = 0; i < dom.pips.length; i++) {
       dom.pips[i].classList.toggle('done', i < G.evac);
+      var np = G.npcs[i];
+      dom.pips[i].classList.toggle('pending', !!(np && np.state === 'waiting'));
     }
     if (G.labelById.safeSub) G.labelById.safeSub.textContent = G.evac + ' / ' + total + ' ÉVACUÉS';
   }
@@ -960,7 +1073,11 @@
   }
 
   function resetSimulation() {
-    G.npcs = C.WORKERS.map(makeNpc);
+    var list = C.WORKERS;
+    if (G.mode === 'escorte' && list.length > 1) list = list.slice(0, 1);
+    G.wavePlan = G.mode === 'vagues' ? planWaves(list.length) : [list.length];
+    G.wave = 0;
+    G.npcs = list.map(function (def, idx) { return makeNpc(def, idx, G.wavePlan); });
     G.evac = 0;
     G.player = { x: C.PLAYER_DEF.x, y: C.PLAYER_DEF.y, aim: 0, walk: 0, moving: false };
     for (var id in G.cooldown) { G.cooldown[id] = 0; G.uses[id] = 0; }
@@ -988,7 +1105,9 @@
     resize();
     C.Sound.select();
     var count = C.WORKERS.length;
-    toast("L'alerte est lancée : faites sortir les " + count + ' ouvriers.', 'info');
+    if (G.mode === 'escorte') toast("L'alerte est lancée : approchez-vous de l'ouvrier blessé, il vous suit.", 'info');
+    else if (G.mode === 'vagues') toast("L'alerte est lancée : vague 1 sur " + G.wavePlan.length + ', ' + G.wavePlan[0] + (G.wavePlan[0] > 1 ? ' ouvriers.' : ' ouvrier.'), 'info');
+    else toast("L'alerte est lancée : faites sortir les " + count + ' ouvriers.', 'info');
   }
 
   function goHome() {
@@ -1050,16 +1169,25 @@
     G.state = 'won';
     G.winConfetti = 4.2;
     var t = G.finalTime, rank, note;
-    if (t < 70) { rank = 'CHEF DE CHANTIER'; note = 'Impeccable : le chantier peut rouvrir.'; }
+    var escorte = G.mode === 'escorte';
+    if (escorte) {
+      if (t < 38) { rank = 'SAUVETEUR ÉCLAIR'; note = "Vous ne l'avez pas perdu une seconde."; }
+      else if (t < 60) { rank = 'BON SAMARITAIN'; note = "L'ouvrier est en sécurité."; }
+      else { rank = 'ESCORTE RÉUSSIE'; note = "L'ouvrier est en sécurité. Refaites un essai pour gagner du temps."; }
+    } else if (t < 70) { rank = 'CHEF DE CHANTIER'; note = 'Impeccable : le chantier peut rouvrir.'; }
     else if (t < 105) { rank = "CHEF D'ÉQUIPE"; note = 'Bien joué : il reste peu de marge de progression.'; }
     else { rank = 'ÉQUIPE AU COMPLET'; note = 'Tout le monde est dehors. Refaites un essai pour gagner du temps.'; }
     dom.winRankLabel.textContent = rank;
+    if (dom.winTitle) dom.winTitle.textContent = escorte ? 'OUVRIER EN SÉCURITÉ' : 'ÉVACUATION RÉUSSIE';
     dom.winTime.textContent = fmtTime(t);
     dom.winBest.textContent = G.best ? fmtTime(G.best) : '—';
     var totalUses = G.uses.megaphone + G.uses.beacon + G.uses.coffee + G.uses.whistle;
     dom.winUses.textContent = String(totalUses);
     if (dom.winEvac) dom.winEvac.textContent = G.npcs.length + ' / ' + G.npcs.length;
-    dom.winNote.textContent = (G.newRecord ? 'Nouveau record personnel ! ' : '') + note;
+    var prefix = '';
+    if (G.mode === 'stock') prefix = 'Stock limité : ' + totalUses + (totalUses > 1 ? ' actions' : ' action') + '. ';
+    else if (G.mode === 'vagues') prefix = G.wavePlan.length + ' vagues évacuées. ';
+    dom.winNote.textContent = (G.newRecord ? 'Nouveau record personnel ! ' : '') + prefix + note;
     dom.winNote.classList.toggle('record', G.newRecord);
     dom.win.classList.remove('hidden');
     C.Sound.win();
@@ -1230,7 +1358,7 @@
 
   function drawActors(r, t) {
     var list = [], i;
-    for (i = 0; i < G.npcs.length; i++) list.push({ y: G.npcs[i].y, npc: G.npcs[i] });
+    for (i = 0; i < G.npcs.length; i++) if (G.npcs[i].state !== 'waiting') list.push({ y: G.npcs[i].y, npc: G.npcs[i] });
     list.push({ y: G.player.y, player: G.player });
     list.sort(function (a, b) { return a.y - b.y; });
     for (i = 0; i < list.length; i++) {
@@ -1292,11 +1420,11 @@
   }
 
   function drawPreviewGround(r, t, p) {
-    var id = p.id, tool = p.tool, pl = G.player, col = previewColor(p), i, n;
+    var id = p.id, tool = p.tool, pl = G.player, col = previewColor(p), i, n, rad = toolRadius(id);
     var active = !p.cooling;
     if (id === 'whistle') {
-      r.circle(pl.x, pl.y, tool.radius, { color: '#ff6b6b', alpha: active ? 0.045 : 0.02 });
-      r.ring(pl.x, pl.y, tool.radius, 0.05, { color: '#ff7b7b', alpha: active ? 0.55 : 0.22 });
+      r.circle(p.tx, p.ty, rad, { color: '#ff6b6b', alpha: active ? 0.045 : 0.02 });
+      r.ring(p.tx, p.ty, rad, 0.05, { color: '#ff7b7b', alpha: active ? 0.55 : 0.22 });
       for (i = 0; i < G.npcs.length; i++) {
         n = G.npcs[i];
         if (p.targets.indexOf(n) >= 0) {
@@ -1309,8 +1437,8 @@
 
     // Outil « self » : zone d'effet centrée sur le joueur.
     if (p.self) {
-      r.circle(pl.x, pl.y, tool.radius, { color: tool.color, alpha: active ? 0.05 : 0.02 });
-      r.ring(pl.x, pl.y, tool.radius, 0.055, { color: col, alpha: active ? 0.6 : 0.25 });
+      r.circle(pl.x, pl.y, rad, { color: tool.color, alpha: active ? 0.05 : 0.02 });
+      r.ring(pl.x, pl.y, rad, 0.055, { color: col, alpha: active ? 0.6 : 0.25 });
       if (id === 'megaphone') {
         if (active && p.geomOk) r.ring(pl.x, pl.y, 0.62 + 0.08 * Math.sin(t * 4), 0.05, { color: col, alpha: 0.6 });
       } else if (id === 'beacon') {
@@ -1323,7 +1451,7 @@
           n = G.npcs[i];
           var inRange = false;
           if (id === 'megaphone') inRange = p.targets.indexOf(n) >= 0;
-          else if (p.geomOk && isLureable(n) && dist(pl.x, pl.y, n.x, n.y) <= tool.radius) inRange = true;
+          else if (p.geomOk && isLureable(n) && dist(pl.x, pl.y, n.x, n.y) <= rad) inRange = true;
           if (inRange) r.ring(n.x, n.y, 0.49, 0.05, { color: col, alpha: 0.55 });
         }
       }
@@ -1338,21 +1466,21 @@
       // lien joueur → point visé
       r.line(pl.x, pl.y, p.tx, p.ty, 0.035, { color: col, alpha: active ? 0.28 : 0.12 });
       if (id === 'megaphone') {
-        r.circle(p.tx, p.ty, tool.radius, { color: col, alpha: active && p.geomOk ? 0.05 : 0.02 });
-        r.ring(p.tx, p.ty, tool.radius, 0.06, { color: col, alpha: active ? 0.6 : 0.25 });
+        r.circle(p.tx, p.ty, rad, { color: col, alpha: active && p.geomOk ? 0.05 : 0.02 });
+        r.ring(p.tx, p.ty, rad, 0.06, { color: col, alpha: active ? 0.6 : 0.25 });
         if (active && p.geomOk) r.ring(p.tx, p.ty, 0.34 + 0.08 * Math.sin(t * 4), 0.05, { color: col, alpha: 0.75 });
         // arcs de voix vers le centre visé
         for (i = 0; i < 2; i++) { var ar = 0.62 + i * 0.26 + 0.06 * Math.sin(t * 5 + i); r.arc(p.tx, p.ty, ar, -1.05, 1.05, 0.065, { color: col, alpha: active && p.geomOk ? 0.5 - i * 0.16 : 0.16 }); }
       } else if (id === 'beacon') {
-        r.circle(p.tx, p.ty, tool.radius, { color: col, alpha: active && p.geomOk ? 0.045 : 0.02 });
-        r.ring(p.tx, p.ty, tool.radius, 0.06, { color: col, alpha: active ? 0.55 : 0.25 });
+        r.circle(p.tx, p.ty, rad, { color: col, alpha: active && p.geomOk ? 0.045 : 0.02 });
+        r.ring(p.tx, p.ty, rad, 0.06, { color: col, alpha: active ? 0.55 : 0.25 });
         // fantôme de balise
         r.ring(p.tx, p.ty, 0.46, 0.05, { color: col, alpha: active && p.geomOk ? 0.6 : 0.25 });
         r.box(p.tx, p.ty, 0.13, 0.5, { color: col, alpha: active && p.geomOk ? 0.55 : 0.2, radius: 0.06 });
         r.box(p.tx, p.ty, 0.5, 0.13, { color: col, alpha: active && p.geomOk ? 0.55 : 0.2, radius: 0.06 });
       } else if (id === 'coffee') {
-        r.circle(p.tx, p.ty, tool.radius, { color: col, alpha: active && p.geomOk ? 0.045 : 0.02 });
-        r.ring(p.tx, p.ty, tool.radius, 0.06, { color: col, alpha: active ? 0.55 : 0.25 });
+        r.circle(p.tx, p.ty, rad, { color: col, alpha: active && p.geomOk ? 0.045 : 0.02 });
+        r.ring(p.tx, p.ty, rad, 0.06, { color: col, alpha: active ? 0.55 : 0.25 });
         r.box(p.tx, p.ty, 0.88, 0.72, { color: '#17384d', alpha: active && p.geomOk ? 0.7 : 0.28, radius: 0.16, outline: 0.055, outlineColor: col, outlineAlpha: active && p.geomOk ? 0.85 : 0.35 });
         r.box(p.tx - 0.2, p.ty - 0.01, 0.34, 0.46, { color: '#f2e4d2', alpha: active && p.geomOk ? 0.65 : 0.25, radius: 0.07 });
         r.box(p.tx + 0.13, p.ty + 0.045, 0.25, 0.2, { color: '#f7ecdc', alpha: active && p.geomOk ? 0.65 : 0.25, radius: 0.06 });
@@ -1363,7 +1491,7 @@
           n = G.npcs[i];
           var touched = false;
           if (id === 'megaphone') touched = p.targets.indexOf(n) >= 0;
-          else if (p.geomOk && isLureable(n) && dist(p.tx, p.ty, n.x, n.y) <= tool.radius) touched = true;
+          else if (p.geomOk && isLureable(n) && dist(p.tx, p.ty, n.x, n.y) <= rad) touched = true;
           if (touched) r.ring(n.x, n.y, 0.49, 0.05, { color: id === 'megaphone' ? tc : col, alpha: 0.55 });
         }
       }
@@ -1385,6 +1513,22 @@
     }
   }
 
+  /* Mode nuit : voile sombre percé autour du joueur, des balises, des cafés et de la zone sûre. */
+  function drawNight(r, t) {
+    var lights = [], i, e;
+    lights.push([G.player.x, G.player.y, 5.5 + 0.16 * Math.sin(t * 2.7)]);
+    lights.push([(C.SAFE.x1 + C.SAFE.x2) / 2, (C.SAFE.y1 + C.SAFE.y2) / 2, 6.2]);
+    for (i = 0; i < G.beacons.length; i++) {
+      e = G.beacons[i];
+      if (!e.dead) lights.push([e.x, e.y, 6.6 * (0.9 + 0.1 * Math.sin(t * 4 + e.phase))]);
+    }
+    for (i = 0; i < G.cafes.length; i++) {
+      e = G.cafes[i];
+      if (!e.dead) lights.push([e.x, e.y, 4.6]);
+    }
+    r.drawDark(lights.slice(0, 6), 0.9);
+  }
+
   function render(t) {
     if (!renderer) return;
     renderer._drawBackground(t);
@@ -1392,7 +1536,7 @@
     drawStatic(renderer);
     var p = null;
     if (G.state === 'playing') {
-      if (T[G.selected].target === 'point') {
+      if (usesPoint(G.selected)) {
         if (G.mouse.inside && !G.mouse.overUI) p = getPreview();
       } else {
         p = getPreview();
@@ -1407,6 +1551,7 @@
     drawParticles(renderer);
     if (p && !p.self) drawReticle(renderer, t, p);
     renderer.flush();
+    if (G.mode === 'nuit') drawNight(renderer, t);
   }
 
   /* ============================================================
@@ -1474,7 +1619,8 @@
   function buildPips() {
     dom.pipsWrap.innerHTML = '';
     dom.pips = [];
-    for (var i = 0; i < C.WORKERS.length; i++) {
+    var count = G.mode === 'escorte' ? 1 : C.WORKERS.length;
+    for (var i = 0; i < count; i++) {
       var w = C.WORKERS[i], el = document.createElement('span');
       el.className = 'pip';
       el.style.setProperty('--pip', w.hat);
@@ -1489,14 +1635,26 @@
     if (!dom.cards) return;
     for (var i = 0; i < C.TOOL_ORDER.length; i++) {
       var id = C.TOOL_ORDER[i], tool = T[id], c = dom.cards[id];
-      var cd = G.cooldown[id], ready = cd <= 0;
-      var text;
-      if (id === 'beacon') text = ready ? 'ACTIVES ' + activeBeacons() + '/' + tool.maxActive : formatCd(cd);
-      else text = ready ? 'PRÊT' : formatCd(cd);
+      var cd = G.cooldown[id], ready = cd <= 0, text, frac, isStock = false;
+      var banned = isBanned(id);
+      if (banned) {
+        text = 'INTERDIT'; frac = 0;
+      } else if (G.mode === 'stock') {
+        var left = stockLeft(id); isStock = true; ready = left > 0;
+        text = left > 0 ? 'RESTE ' + left : 'ÉPUISÉ';
+        frac = clamp(left / Math.max(1, C.STOCK[id] || 1), 0, 1);
+      } else if (id === 'beacon') {
+        text = ready ? 'ACTIVES ' + activeBeacons() + '/' + tool.maxActive : formatCd(cd);
+        frac = ready ? 1 : clamp(1 - cd / tool.cooldown, 0, 1);
+      } else {
+        text = ready ? 'PRÊT' : formatCd(cd);
+        frac = ready ? 1 : clamp(1 - cd / tool.cooldown, 0, 1);
+      }
       c.el.classList.toggle('is-active', G.selected === id);
-      c.el.classList.toggle('is-cooling', !ready);
+      c.el.classList.toggle('is-cooling', !ready && !banned);
+      c.el.classList.toggle('is-banned', banned);
+      c.el.classList.toggle('is-stock', isStock);
       if (c.state.textContent !== text) c.state.textContent = text;
-      var frac = ready ? 1 : clamp(1 - cd / tool.cooldown, 0, 1);
       c.bar.style.transform = 'scaleX(' + frac.toFixed(3) + ')';
     }
   }
@@ -1554,7 +1712,7 @@
     if (dom.timer.textContent !== timerText) dom.timer.textContent = timerText;
     updateToolCards();
     var hint = dom.cursorHint, show = false, text = '', tone = '';
-    var selfTool = T[G.selected].target !== 'point';
+    var selfTool = !usesPoint(G.selected);
     if (G.state === 'playing' && (selfTool || (G.mouse.inside && !G.mouse.overUI))) {
       var p = getPreview();
       if (!p.valid && p.reason) { text = p.reason; tone = 'bad'; show = true; }
@@ -1682,6 +1840,7 @@
       else if (action === 'generate') applyGeneratorForm();
       else if (action === 'classic') useClassicLevel();
       else if (action === 'copy') copyLevelLink();
+      else if (action === 'mode') setMode(btn.getAttribute('data-mode'));
     });
 
     if (dom.genSeed) {
@@ -1723,7 +1882,7 @@
     if (dom.genRooms) dom.genRooms.value = String(gen ? lv.params.rooms : d.rooms);
     if (dom.genWorkers) dom.genWorkers.value = String(gen ? lv.params.workers : d.workers);
     if (dom.genFurniture) dom.genFurniture.value = String(gen ? lv.params.furniture : d.furniture);
-    if (dom.introCount) dom.introCount.textContent = String(C.WORKERS.length);
+    updateIntroText();
     if (dom.btnClassic) dom.btnClassic.classList.toggle('is-current', !gen);
     if (dom.btnGenerate) dom.btnGenerate.classList.toggle('is-current', gen);
   }
@@ -1731,8 +1890,67 @@
   function syncLevelUrl(level) {
     try {
       var q = C.LevelGen.toQuery(level);
+      if (G.mode && G.mode !== 'normal') q += (q ? '&' : '?') + 'mode=' + G.mode;
       window.history.replaceState(null, '', window.location.pathname + q + window.location.hash);
     } catch (e) { /* file:// ou historique bloqué : le plan reste quand même affiché */ }
+  }
+
+  /* ---------- Modes de jeu (interface et URL) ---------- */
+  function queryParam(name) {
+    var m = new RegExp('[?&]' + name + '=([^&]*)').exec(window.location.search);
+    if (!m) return null;
+    try { return decodeURIComponent(m[1].replace(/\+/g, ' ')); } catch (e) { return m[1]; }
+  }
+
+  function buildModeUI() {
+    if (!dom.modeList || !C.MODES) return;
+    dom.modeList.innerHTML = '';
+    for (var i = 0; i < C.MODES.length; i++) {
+      var m = C.MODES[i], btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'mode-btn';
+      btn.setAttribute('data-action', 'mode');
+      btn.setAttribute('data-mode', m.id);
+      btn.textContent = m.name;
+      dom.modeList.appendChild(btn);
+    }
+  }
+
+  function updateIntroText() {
+    if (!dom.introLead) return;
+    var n = C.WORKERS.length;
+    if (G.mode === 'escorte') {
+      dom.introLead.innerHTML = 'Un ouvrier blessé est resté dans le bâtiment. Il ne réagit pas aux techniques : approchez-vous, il vous suit. Conduisez-le au <strong>point de rassemblement</strong>.';
+    } else if (G.mode === 'vagues') {
+      dom.introLead.innerHTML = n + (n > 1 ? ' ouvriers entrent' : ' ouvrier entre') + ' dans le bâtiment par vagues de ' + planWaves(n).join(', ') + '. La vague suivante arrive quand la précédente est évacuée.';
+    } else {
+      dom.introLead.innerHTML = n + " ouvriers travaillent encore dans le bâtiment. Ils n'ont pas entendu l'alerte. Faites-les sortir avec vos techniques, puis conduisez-les au <strong>point de rassemblement</strong>.";
+    }
+  }
+
+  function updateModeUI() {
+    var def = (C.MODE_BY_ID && C.MODE_BY_ID[G.mode]) || { name: 'Normal', desc: '' };
+    if (dom.modeCurrent) dom.modeCurrent.textContent = def.name;
+    if (dom.modeDesc) dom.modeDesc.textContent = def.desc;
+    if (dom.modeList) {
+      var btns = dom.modeList.querySelectorAll('.mode-btn');
+      for (var i = 0; i < btns.length; i++) btns[i].classList.toggle('is-current', btns[i].getAttribute('data-mode') === G.mode);
+    }
+    document.body.classList.toggle('night', G.mode === 'nuit');
+    updateIntroText();
+  }
+
+  function setMode(id) {
+    if (!C.MODE_BY_ID || !C.MODE_BY_ID[id] || G.mode === id) return;
+    if (G.state !== 'intro') return;
+    G.mode = id;
+    G.best = loadBest();
+    updateModeUI();
+    buildPips();
+    resetSimulation();
+    updateIntroBest();
+    syncLevelUrl(G.level);
+    C.Sound.click();
   }
 
   function loadLevel(level) {
@@ -1826,7 +2044,8 @@
       evacCount: $('evacCount'), pipsWrap: $('pips'), timer: $('timer'), btnPause: $('btnPause'), btnMute: $('btnMute'),
       btnRestart: $('btnRestart'), intro: $('intro'), pause: $('pause'), win: $('win'), introBest: $('introBest'),
       winRankLabel: $('winRankLabel'), winTime: $('winTime'), winBest: $('winBest'), winUses: $('winUses'), winNote: $('winNote'),
-      winEvac: $('winEvac'), introCount: $('introCount'),
+      winEvac: $('winEvac'), winTitle: $('winTitle'), introLead: $('introLead'),
+      modeList: $('modeList'), modeCurrent: $('modeCurrent'), modeDesc: $('modeDesc'),
       genSeed: $('genSeed'), genRooms: $('genRooms'), genWorkers: $('genWorkers'), genFurniture: $('genFurniture'),
       genCurrent: $('genCurrent'), genHint: $('genHint'), btnGenerate: $('btnGenerate'), btnClassic: $('btnClassic')
     };
@@ -1839,6 +2058,8 @@
     var level = C.LevelGen.fromQuery(window.location.search);
     C.LevelGen.apply(level);
     G.level = level;
+    var mq = queryParam('mode');
+    G.mode = (mq && C.MODE_BY_ID && C.MODE_BY_ID[mq]) ? mq : 'normal';
     nav = new C.Nav(W, C.WALLS, C.PROPS, C.NAV_CLEARANCE);
     G.best = loadBest();
     C.Sound.setMuted(storeGet('chantier7.muted', '0') === '1');
@@ -1846,10 +2067,12 @@
     dom.btnMute.title = C.Sound.muted ? 'Activer le son (M)' : 'Couper le son (M)';
 
     buildLabels();
+    buildModeUI();
     buildToolCards();
     buildPips();
     fillGenControls();
     updateLevelUI();
+    updateModeUI();
     resetSimulation();
     updateIntroBest();
     bindEvents();
@@ -1862,7 +2085,8 @@
       state: G, nav: function () { return nav; }, start: startGame, select: selectTool, use: useTool,
       preview: getPreview, resize: resize, startEvac: startEvacuating, caffeinate: caffeinate,
       teleport: function (x, y) { G.player.x = x; G.player.y = y; },
-      level: loadLevel, generate: function (opts) { return C.LevelGen.generate(opts); }, applyForm: applyGeneratorForm
+      level: loadLevel, generate: function (opts) { return C.LevelGen.generate(opts); }, applyForm: applyGeneratorForm,
+      setMode: setMode
     };
   }
 

@@ -197,11 +197,28 @@
     },
     whistle: {
       id: 'whistle', name: 'Sifflet', short: 'Fuite paniquée', key: '4', order: 4, target: 'self',
-      color: '#ff6b6b', cooldown: 5.0, range: 0, radius: 3.4, duration: 0,
+      color: '#ff6b6b', cooldown: 5.0, range: 6.5, radius: 3.4, duration: 0,
       desc: "Fait fuir les ouvriers autour de vous."
     }
   };
   C.TOOL_ORDER = ['megaphone', 'beacon', 'coffee', 'whistle'];
+
+  /* ---------- Modes de jeu ---------- */
+  C.MODES = [
+    { id: 'normal', name: 'Normal', desc: "Le jeu d'origine : quatre techniques à recharges, tous les ouvriers à évacuer." },
+    { id: 'stock', name: 'Stock limité', desc: "Plus de recharges : chaque technique a un nombre fixe d'usages (mégaphone 4, balise 3, café 2, sifflet 3). Il faut choisir ses actions." },
+    { id: 'sansbruit', name: 'Sans bruit', desc: "Le mégaphone et le sifflet sont interdits. Seuls la balise et le café sont autorisés." },
+    { id: 'curseur', name: 'Au curseur', desc: "Chaque technique vise le point indiqué par le curseur, à portée du joueur." },
+    { id: 'vagues', name: 'Vagues', desc: "Les ouvriers entrent dans le bâtiment par vagues. La vague suivante arrive quand la précédente est évacuée." },
+    { id: 'nuit', name: 'Nuit', desc: "Coupure de courant : on ne voit qu'autour du joueur, des balises et des cafés. Le mégaphone porte moins loin." },
+    { id: 'escorte', name: 'Escorte', desc: "Un ouvrier blessé ne réagit pas aux techniques : approchez-vous, il vous suit. Menez-le au point de rassemblement." }
+  ];
+  C.MODE_BY_ID = {};
+  for (var mi = 0; mi < C.MODES.length; mi++) C.MODE_BY_ID[C.MODES[mi].id] = C.MODES[mi];
+  C.MODE_DEFAULT = 'normal';
+  C.STOCK = { megaphone: 4, beacon: 3, coffee: 2, whistle: 3 };
+  C.ESCORT_SPEED = 1.45;
+  C.NIGHT_MEGAPHONE_RADIUS = 3.7;
 
   /* ---------- Étiquettes du plan (position en unités monde) ---------- */
   C.LABELS = [
